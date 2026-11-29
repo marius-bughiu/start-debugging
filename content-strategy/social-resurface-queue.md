@@ -36,16 +36,6 @@ Move approved entries under `## Approved`, remove after posting.
 
 <!-- The scheduled task appends new entries here. Stale drafts (>14 days) are culled on the next run. -->
 
-### 2026-11-08 drafted - how-to-call-a-stored-procedure-and-map-its-results-in-ef-core-11
-
-**Original:** 2026-08-10 - How to call a stored procedure and map its results in EF Core 11
-
-**Bluesky:** EF Core stored procedure with an OUTPUT parameter? Its Value is null until the reader is disposed. Read it after ToListAsync, never mid-loop. And an enumerator you never dispose also breaks every later query on that DbContext with 'already an open DataReader'.
-
-**Mastodon:** Your stored procedure returns two result sets, and EF Core's FromSql hands back the first one and silently drops the second. No exception, no warning. The issue asking for multiple result sets has been open since 2017 and is still in the backlog, so EF Core 11 does not fix it. Drop to a DbCommand and NextResultAsync. Same escape hatch for a T-SQL RETURN value: ReturnValue needs CommandType.StoredProcedure, and EF always sends Text.
-
-**Notes:** Longest eligible evergreen (3142 words, 8 internal links into the EF Core cluster: FromSql missing-column fix, compiled queries vs Dapper, LINQ translation fix, SQL logging, ExecuteUpdate/ExecuteDelete). pubDate 2026-08-10 is exactly 90 days back, so it just cleared the floor. No EF Core post has been resurfaced in the past 90 days, and it rotates off two serialization/container picks. Runners up: fix-http-error-500-30-aspnet-core-app-failed-to-start-on-iis (2973 words, 10 links) and how-to-apply-ef-core-11-migrations-in-production-with-migrations-bundle (2768 words, 12 links); the IIS one is the natural next pick to avoid back-to-back EF Core. gsc-candidates.json is an empty array, so no traction signal; depth decided. Fresh angle: the obvious copy is the post's three-API decision (FromSql vs SqlQuery<T> vs ExecuteSql) and the non-composable EXEC exception. Neither hook repeats it. Bluesky takes the output parameter timing trap plus the undisposed-enumerator 'open DataReader' failure. Mastodon takes the silent drop of extra result sets (dotnet/efcore#8127, still Backlog) and the RETURN value needing CommandType.StoredProcedure. Post refresh idea: the post was measured on EF Core 10 because .NET 11 was not installed; with .NET 11 GA this month, re-run the samples on EF Core 11 and drop the caveat paragraph. Cull: removed the 2026-10-18 Flutter network errors draft (21 days old).
-
 ### 2026-11-15 drafted - fix-http-error-500-30-aspnet-core-app-failed-to-start-on-iis
 
 **Original:** 2026-08-05 - Fix: HTTP Error 500.30 - ASP.NET Core app failed to start after deploying to IIS
@@ -65,6 +55,15 @@ Move approved entries under `## Approved`, remove after posting.
 **Mastodon:** MSB3027 'Exceeded retry count of 10' is a ten-second budget: CopyRetryCount 10 times CopyRetryDelayMilliseconds 1000. Before raising it in Directory.Build.props, name the holder: handle64.exe on the destination DLL usually points at your own previous run, an IIS Express worker or dotnet watch. And if two projects copy the same shared DLL under /m, the cleaner fix is BuildInParallel=false or a PackageReference, not a bigger retry count.
 
 **Notes:** Picked on search traction rather than depth: it is the only eligible evergreen matching gsc-candidates.json (queries 'error msb3027' and 'msb3027 could not copy', positions 19-19.5, so a nudge off page 2 is worth more than another deep-dive share). 2252 words, 5 internal links, pubDate 2026-05-11 is 195 days back, never resurfaced, and it rotates off back-to-back ASP.NET/EF Core picks. Last week's flagged runners up stay queued for later weeks: zstandard-vs-brotli-vs-gzip-response-compression-in-dotnet-11 (2961 words, 7 links) and how-to-implement-optimistic-concurrency-with-a-rowversion-token-in-ef-core-11. Fresh angle: the post leads with 'kill the locking process'; the hooks skip that and take the less obvious material. Bluesky: the 'System (4)' holder means a kernel-mode AV driver, plus MSB3026 as an early warning. Mastodon: the retry budget math and why the /m shared-DLL race wants BuildInParallel=false or a PackageReference instead of a bigger CopyRetryCount. Post refresh idea: it was written against SDK 11.0.100-preview.4; with .NET 11 GA out, re-run the repro on 11.0.100 and update the version line. Cull: removed the 2026-11-01 PublishContainer draft (21 days old).
+
+### 2026-11-29 drafted - zstandard-vs-brotli-vs-gzip-response-compression-in-dotnet-11
+
+**Original:** 2026-08-15 - Zstandard vs Brotli vs Gzip response compression in .NET 11
+
+**Bluesky:** Upgraded to .NET 11 GA? Your API now answers zstd-capable browsers with Zstandard, no code change. But the provider defaults to quality 3, which on my JSON benchmark lost to quality 1 on both size (6.66x vs 7.37x) and speed. Pin Quality = 1.
+**Mastodon:** Two .NET 11 response compression gotchas before you touch AddResponseCompression. Add a single provider by hand and all defaults switch off, so 'just adding Brotli' quietly drops Zstandard. And CompressionLevel.NoCompression means stored blocks for Gzip and Brotli, but for Zstandard it maps to the minimum (negative) quality, which still compresses. Same enum, different behaviour. Bonus trap: Brotli q11 wins on size and costs 3.2 s per 3 MB response.
+
+**Notes:** Flagged as the next pick for two weeks running (2961 words, 7 internal links into the response compression, output caching and Zstandard API cluster). pubDate 2026-08-15 is 106 days back, never resurfaced, and it rotates off IIS/MSBuild/EF Core picks to performance. gsc-candidates.json only holds 'msb3027' (resurfaced last week), so depth and timing decided. Fresh angle: .NET 11 went GA this month, so the silent br-to-zstd switch on upgrade is now hitting real apps; Bluesky leads with that plus the quality 3 default being beaten on both axes. Mastodon skips the benchmark tables and takes the configuration traps: one hand-added provider disables the defaults, NoCompression meaning different things per codec, and Brotli q11 on a request path. Next pick: how-to-implement-optimistic-concurrency-with-a-rowversion-token-in-ef-core-11 (2778 words, 9 links). Post refresh idea: Zstandard rows were measured with ZstdSharp.Port on SDK 10 and the post says .NET 11 Preview 7; with GA on ~/.dotnet11, re-run with System.IO.Compression.ZstandardStream to replace the managed-port throughput floor with native numbers. Cull: removed the 2026-11-08 stored procedure draft (21 days old).
 
 ---
 
