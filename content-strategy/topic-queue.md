@@ -644,3 +644,4 @@ Source of high-intent evergreen topics for `content-strategy/evergreen-prompt.md
 ## Consumed
 
 <!-- entries move here with `→ slug: YYYY/MM/<slug>` annotations once a post is written -->
+- Why are EF Core `ThenInclude` navigations null after `ToList()` but not in a `foreach`? (fallback pick 2026-11-30: queue had no unconsumed items; Flutter 3.50 material.dart deprecation candidate dropped because running a downloaded 3.50.1 SDK was blocked) | demand: https://stackoverflow.com/questions/79991945 (score 4, 197 views, 1 answer, asked 2026-07) | contribution: SQLite repro on EF Core 11.0.0 and 10.0.15 showing fixup stealing one-to-one navigations, links marked Deleted and removed by SaveChanges, change-tracker debug log, AsNoTracking/identity-resolution/split-query/DeleteOrphansTiming matrix, WithMany fix → slug: 2026/11/why-ef-core-theninclude-navigations-are-null-after-tolist

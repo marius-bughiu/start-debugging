@@ -74,5 +74,9 @@
   {
     "slug": "2026/10/migrate-a-coding-agent-from-claude-sonnet-4-6-and-opus-4-7-to-the-5-5-model-family",
     "text": "Swapping claude-opus-4-7 for claude-opus-5-5 is not a one-line change: thinking is always on, thinking-off and forced tool_choice return 400, and Sonnet 5.5 counts ~30% more tokens. Gotcha: Claude Code ignores your old user-level effortLevel on Opus 5.5, so an xhigh setup silently drops to medium."
+  },
+  {
+    "slug": "2026/11/why-ef-core-theninclude-navigations-are-null-after-tolist",
+    "text": "EF Core navigations filled while you foreach, null after ToList()? Not ToList's fault: a WithOne mapping over a foreign key that isn't unique in the table makes fixup steal the navigation from earlier rows. The losers are marked Deleted and SaveChanges removes them. Reproduced on EF Core 10 and 11, plus the one-line model fix."
   }
 ]
