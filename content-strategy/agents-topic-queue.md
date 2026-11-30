@@ -102,7 +102,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - How to run OpenCode with Ollama on a 12-16 GB GPU: picking context size and quantized KV cache for 12B-14B dense vs MoE models → slug: 2026/11/how-to-run-opencode-with-ollama-on-a-12-16-gb-gpu
 - How to authenticate a GitHub Copilot SDK service as a GitHub App with the `Copilot Requests` permission (server-to-server, no signed-in user) → slug: 2026/11/how-to-authenticate-a-github-copilot-sdk-service-as-a-github-app
 - How to turn on Copilot assisted permissions in Copilot CLI and VS Code and lock down Allow All with enterprise-managed settings → slug: 2026/11/how-to-turn-on-copilot-assisted-permissions-and-block-allow-all
-- How to connect GitHub-verified MCP connectors in Copilot CLI (`/mcp` Connectors tab) and allow them through an enterprise MCP allowlist
+- How to connect GitHub-verified MCP connectors in Copilot CLI (`/mcp` Connectors tab) and allow them through an enterprise MCP allowlist → slug: 2026/11/how-to-connect-github-verified-mcp-connectors-in-copilot-cli
 - How to track Claude Code, Codex and OpenCode usage on Copilot billing with `totals_by_client` and `model_selection_mode` in the usage metrics API
 - How to let Copilot fix failing Actions checks and merge conflicts on a PR automatically with Agent Merge ("Watch and fix")
 - How to estimate GitHub Agentic Workflows AI credit spend with `gh aw forecast` before enabling a workflow
