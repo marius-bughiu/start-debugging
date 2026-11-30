@@ -46,9 +46,5 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
-  },
-  {
-    "slug": "2026/11/fix-cs0266-out-variance-fails-in-a-generic-method-with-where-t-u-in-csharp",
-    "text": "out T works with concrete types but fails inside a generic method with where T : U. T could be int. Add where T : class, U."
   }
 ]
