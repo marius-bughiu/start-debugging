@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/fix-nullreferenceexception-enum-equals-nullable-enum-on-dotnet-11",
+    "text": "On .NET 11.0.0, myEnum.Equals(nullableEnum) throws NRE once the JIT optimizes it. iText hits it too. Workarounds until 11.0.1:"
   }
 ]
