@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/how-to-require-a-static-lambda-or-delegate-in-csharp",
+    "text": "(static () => 42).Method.IsStatic is false in C#. 3 ways to really require a static callback: fn pointers, Target checks, an analyzer."
   }
 ]
