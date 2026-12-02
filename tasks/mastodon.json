@@ -78,9 +78,5 @@
   {
     "slug": "2026/12/should-you-initialize-an-owned-entity-navigation-with-new-in-ef-core",
     "text": "EF Core 11 reads nullable annotations: `Address Address = new()` makes an owned navigation required,. On an optional `Address? = new()` the placeholder stays Detached and edits vanish on SaveChanges. And `= null!` on a required owned type in its own table can fail later with 'The data is NULL at ordinal 1'."
-  },
-  {
-    "slug": "2026/12/fix-supplied-proguard-configuration-does-not-exist-in-a-flutter-release-build",
-    "text": "Flutter release fails in minifyReleaseWithR8 with 'Supplied proguard configuration does not exist' on AGP 9? An old combined subprojects block plus a plugin sorting before 'app' bakes android/app/build into the rules. Split the block. failOnMissingFiles=false only swaps it for R8 'Missing classes'."
   }
 ]
