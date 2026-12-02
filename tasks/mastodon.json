@@ -78,9 +78,5 @@
   {
     "slug": "2026/12/should-you-initialize-an-owned-entity-navigation-with-new-in-ef-core",
     "text": "EF Core 11 reads nullable annotations: `Address Address = new()` makes an owned navigation required,. On an optional `Address? = new()` the placeholder stays Detached and edits vanish on SaveChanges. And `= null!` on a required owned type in its own table can fail later with 'The data is NULL at ordinal 1'."
-  },
-  {
-    "slug": "2026/12/fastest-way-to-create-an-instance-from-a-type-in-csharp",
-    "text": "Activator.CreateInstance(Type) is ~4.6 ns on .NET 11, barely slower than new. The real trap is calling Expression.Compile() per call (11.8 us). One delegate per type, cached, or a static abstract factory. Under Native AOT the ranking flips: compiled expressions get interpreted and become the slowest option."
   }
 ]
