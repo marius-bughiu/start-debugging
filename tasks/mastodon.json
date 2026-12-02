@@ -78,5 +78,9 @@
   {
     "slug": "2026/12/should-you-initialize-an-owned-entity-navigation-with-new-in-ef-core",
     "text": "EF Core 11 reads nullable annotations: `Address Address = new()` makes an owned navigation required,. On an optional `Address? = new()` the placeholder stays Detached and edits vanish on SaveChanges. And `= null!` on a required owned type in its own table can fail later with 'The data is NULL at ordinal 1'."
+  },
+  {
+    "slug": "2026/12/how-to-read-a-span-or-ref-struct-property-with-reflection-in-csharp",
+    "text": "Reading a Span or ref struct property with reflection throws 'Specified method is not supported.' because the value can't be boxed. Known type: a typed Func delegate or UnsafeAccessor. Runtime-only type: a compiled expression that converts it in the same frame. Gotcha: the expression interpreter rejects ref structs."
   }
 ]
