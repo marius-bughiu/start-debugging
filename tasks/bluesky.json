@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/is-guid-createversion7-sequential-in-dotnet",
+    "text": "Guid.CreateVersion7() is not sequential within a millisecond: 50% of back-to-back pairs compared out of order on .NET 11."
   }
 ]
