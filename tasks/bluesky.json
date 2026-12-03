@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/why-does-visual-studio-break-on-a-caught-exception-thrown-inside-an-iasyncenumerable",
+    "text": "Your catch works, yet VS stops on Exception User-Unhandled in an async iterator. CountAsync is why."
   }
 ]

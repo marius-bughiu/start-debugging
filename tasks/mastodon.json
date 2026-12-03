@@ -78,5 +78,9 @@
   {
     "slug": "2026/12/should-you-initialize-an-owned-entity-navigation-with-new-in-ef-core",
     "text": "EF Core 11 reads nullable annotations: `Address Address = new()` makes an owned navigation required,. On an optional `Address? = new()` the placeholder stays Detached and edits vanish on SaveChanges. And `= null!` on a required owned type in its own table can fail later with 'The data is NULL at ordinal 1'."
+  },
+  {
+    "slug": "2026/12/why-does-visual-studio-break-on-a-caught-exception-thrown-inside-an-iasyncenumerable",
+    "text": "Wrapped CountAsync in try/catch and Visual Studio still stops with Exception User-Unhandled? On .NET 9+ the debugger breaks when framework code catches an exception that left your async code. Why, verified on .NET 11, and four ways to stop it."
   }
 ]
