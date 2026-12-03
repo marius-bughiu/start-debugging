@@ -78,5 +78,9 @@
   {
     "slug": "2026/12/should-you-initialize-an-owned-entity-navigation-with-new-in-ef-core",
     "text": "EF Core 11 reads nullable annotations: `Address Address = new()` makes an owned navigation required,. On an optional `Address? = new()` the placeholder stays Detached and edits vanish on SaveChanges. And `= null!` on a required owned type in its own table can fail later with 'The data is NULL at ordinal 1'."
+  },
+  {
+    "slug": "2026/12/how-to-let-copilot-fix-failing-checks-and-merge-conflicts-with-agent-merge",
+    "text": "Click Watch and fix in a PR's merge box and Copilot fixes failed Actions workflows and merge conflicts until the PR is mergeable. It never merges on its own, so pair it with auto-merge. The catch: Copilot's pushes need workflow approval by default, so the fix sits there still red."
   }
 ]
