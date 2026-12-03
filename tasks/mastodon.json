@@ -78,9 +78,5 @@
   {
     "slug": "2026/12/should-you-initialize-an-owned-entity-navigation-with-new-in-ef-core",
     "text": "EF Core 11 reads nullable annotations: `Address Address = new()` makes an owned navigation required,. On an optional `Address? = new()` the placeholder stays Detached and edits vanish on SaveChanges. And `= null!` on a required owned type in its own table can fail later with 'The data is NULL at ordinal 1'."
-  },
-  {
-    "slug": "2026/12/is-guid-createversion7-sequential-in-dotnet",
-    "text": "Two v7 GUIDs from the same millisecond sort randomly, because .NET fills everything after the timestamp with random bits. Measured on .NET 11: 50% of tight-loop pairs go backwards, SQL Server orders v7 like NewGuid(), and only Npgsql uses v7 for EF Core keys. Plus a monotonic generator."
   }
 ]
