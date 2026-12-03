@@ -78,5 +78,9 @@
   {
     "slug": "2026/12/should-you-initialize-an-owned-entity-navigation-with-new-in-ef-core",
     "text": "EF Core 11 reads nullable annotations: `Address Address = new()` makes an owned navigation required,. On an optional `Address? = new()` the placeholder stays Detached and edits vanish on SaveChanges. And `= null!` on a required owned type in its own table can fail later with 'The data is NULL at ordinal 1'."
+  },
+  {
+    "slug": "2026/12/how-to-reuse-a-structured-log-message-without-violating-ca2254",
+    "text": "Interpolating a message once and reusing it for ILogger and an event bus trips CA2254, and the usual \"{ErrorMessage}\" fix still loses every property. Tested on .NET 11: which template expressions CA2254 accepts, and a small state type that logs structured and renders the exact text the logger does."
   }
 ]
