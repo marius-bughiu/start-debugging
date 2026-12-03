@@ -78,9 +78,5 @@
   {
     "slug": "2026/12/should-you-initialize-an-owned-entity-navigation-with-new-in-ef-core",
     "text": "EF Core 11 reads nullable annotations: `Address Address = new()` makes an owned navigation required,. On an optional `Address? = new()` the placeholder stays Detached and edits vanish on SaveChanges. And `= null!` on a required owned type in its own table can fail later with 'The data is NULL at ordinal 1'."
-  },
-  {
-    "slug": "2026/12/visual-studio-18-12-one-marketplace-entry-many-sdk-payloads-for-extensions",
-    "text": "Visual Studio 2026 18.12 finishes the extension compatibility model: multi-target a VisualStudio.Extensibility project, upload a payload per SDK to one Marketplace listing, and the installer picks the best match. Here is the selection rule, and why an 18.11 user still gets your 17.14 build."
   }
 ]
