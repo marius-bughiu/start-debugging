@@ -92,12 +92,95 @@ export function urlPathForPillar(pillar: Pillar): string {
   return lang === "en" ? `/pillars/${base}/` : `/${lang}/pillars/${base}/`;
 }
 
+// ----- Per-build collection cache -----
+//
+// Astro 5 serves `type: "content"` collections from the content-layer store,
+// and every getCollection() call copies every entry of the collection,
+// uncached. Each post page asked for the whole blog collection twice
+// (translations, prev/next), so a full build copied ~11,600 entries for each
+// of ~5,800 post pages; that was most of the ~22-minute page render.
+//
+// Builds share one content snapshot, so a build loads each collection once.
+// Dev reads fresh so frontmatter edits show up without a restart, as
+// getRelatedPosts below already does. Entries are shared between pages:
+// never write to `entry.data`.
+//
+// Entries are sorted by id because the store's order varies from build to
+// build, and the date sort below keeps that order for posts published on the
+// same day, so prev/next links could change between deploys.
+function byId<T extends { id: string }>(a: T, b: T): number {
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+const blogCache: { all?: Promise<BlogPost[]> } = {};
+const pillarCache: { all?: Promise<Pillar[]> } = {};
+
+function allBlogEntries(): Promise<BlogPost[]> {
+  const load = () => getCollection("blog").then((list) => list.sort(byId));
+  if (import.meta.env.DEV) return load();
+  return (blogCache.all ??= load());
+}
+
+function allPillarEntries(): Promise<Pillar[]> {
+  const load = () => getCollection("pillars").then((list) => list.sort(byId));
+  if (import.meta.env.DEV) return load();
+  return (pillarCache.all ??= load());
+}
+
+function memoByLocale<T>(compute: (lang: Locale) => Promise<T>): (lang: Locale) => Promise<T> {
+  const cache = new Map<Locale, Promise<T>>();
+  return (lang) => {
+    if (import.meta.env.DEV) return compute(lang);
+    let value = cache.get(lang);
+    if (!value) {
+      value = compute(lang);
+      cache.set(lang, value);
+    }
+    return value;
+  };
+}
+
+const publishedPostsByLocale = memoByLocale(async (lang) =>
+  (await allBlogEntries())
+    .filter((p) => !p.data.draft && langOf(p) === lang)
+    .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf()),
+);
+
 export async function getPublishedBlogPosts(
   lang: Locale = DEFAULT_LOCALE,
 ): Promise<BlogPost[]> {
-  return (await getCollection("blog"))
-    .filter((p) => !p.data.draft && langOf(p) === lang)
-    .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+  // A copy: callers may sort or splice their list without touching the cache.
+  return (await publishedPostsByLocale(lang)).slice();
+}
+
+/** base slug -> locale -> published entry, for hreflang alternates. */
+function translationIndex<T extends BlogPost | Pillar>(entries: T[]): Map<string, Map<Locale, T>> {
+  const index = new Map<string, Map<Locale, T>>();
+  for (const entry of entries) {
+    if (entry.data.draft) continue;
+    const base = baseSlugOf(entry);
+    let byLocale = index.get(base);
+    if (!byLocale) index.set(base, (byLocale = new Map()));
+    byLocale.set(langOf(entry), entry);
+  }
+  return index;
+}
+
+const translationCache: {
+  blog?: Promise<Map<string, Map<Locale, BlogPost>>>;
+  pillars?: Promise<Map<string, Map<Locale, Pillar>>>;
+} = {};
+
+function blogTranslationIndex(): Promise<Map<string, Map<Locale, BlogPost>>> {
+  const load = () => allBlogEntries().then(translationIndex);
+  if (import.meta.env.DEV) return load();
+  return (translationCache.blog ??= load());
+}
+
+function pillarTranslationIndex(): Promise<Map<string, Map<Locale, Pillar>>> {
+  const load = () => allPillarEntries().then(translationIndex);
+  if (import.meta.env.DEV) return load();
+  return (translationCache.pillars ??= load());
 }
 
 // Rough reading time in whole minutes. English / Latin / Cyrillic posts use a
@@ -140,7 +223,7 @@ export function ogImagePathForPost(post: BlogPost): string {
 export async function getAdjacentPosts(
   post: BlogPost,
 ): Promise<{ prev: BlogPost | undefined; next: BlogPost | undefined }> {
-  const posts = await getPublishedBlogPosts(langOf(post));
+  const posts = await publishedPostsByLocale(langOf(post));
   const idx = posts.findIndex((p) => p.slug === post.slug);
   if (idx === -1) return { prev: undefined, next: undefined };
   return {
@@ -184,7 +267,7 @@ export async function getPillarPosts(
 export async function getPublishedPillars(
   lang: Locale = DEFAULT_LOCALE,
 ): Promise<Pillar[]> {
-  return (await getCollection("pillars"))
+  return (await allPillarEntries())
     .filter((p) => !p.data.draft && langOf(p) === lang)
     .sort((a, b) => a.data.title.localeCompare(b.data.title));
 }
@@ -196,16 +279,9 @@ export async function getPublishedPillars(
 export async function getTranslations(
   post: BlogPost,
 ): Promise<Map<Locale, BlogPost>> {
-  const base = baseSlugOf(post);
-  const all = await getCollection("blog");
-  const result = new Map<Locale, BlogPost>();
-  for (const p of all) {
-    if (p.data.draft) continue;
-    if (baseSlugOf(p) === base) {
-      result.set(langOf(p), p);
-    }
-  }
-  return result;
+  const index = await blogTranslationIndex();
+  // A copy: callers may add to or delete from their map.
+  return new Map(index.get(baseSlugOf(post)));
 }
 
 /**
@@ -229,14 +305,6 @@ export function buildLocaleUrlMap(
 export async function getPillarTranslations(
   pillar: Pillar,
 ): Promise<Map<Locale, Pillar>> {
-  const base = baseSlugOf(pillar);
-  const all = await getCollection("pillars");
-  const result = new Map<Locale, Pillar>();
-  for (const p of all) {
-    if (p.data.draft) continue;
-    if (baseSlugOf(p) === base) {
-      result.set(langOf(p), p);
-    }
-  }
-  return result;
+  const index = await pillarTranslationIndex();
+  return new Map(index.get(baseSlugOf(pillar)));
 }
