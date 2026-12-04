@@ -78,5 +78,9 @@
   {
     "slug": "2026/12/should-you-initialize-an-owned-entity-navigation-with-new-in-ef-core",
     "text": "EF Core 11 reads nullable annotations: `Address Address = new()` makes an owned navigation required,. On an optional `Address? = new()` the placeholder stays Detached and edits vanish on SaveChanges. And `= null!` on a required owned type in its own table can fail later with 'The data is NULL at ordinal 1'."
+  },
+  {
+    "slug": "2026/12/what-is-the-completionlist-xml-documentation-tag-in-csharp",
+    "text": "<completionlist cref=\"Colors\"/> is an undocumented C# doc tag: put it on a type and IntelliSense offers the static fields and properties of Colors wherever that type is expected. Gotcha: it does nothing on a property, on string, or for a DLL shipped without its XML doc file. Verified against Roslyn 5.12.0."
   }
 ]
