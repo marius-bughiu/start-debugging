@@ -82,5 +82,9 @@
   {
     "slug": "2026/12/what-is-the-completionlist-xml-documentation-tag-in-csharp",
     "text": "<completionlist cref=\"Colors\"/> is an undocumented C# doc tag: put it on a type and IntelliSense offers the static fields and properties of Colors wherever that type is expected. Gotcha: it does nothing on a property, on string, or for a DLL shipped without its XML doc file. Verified against Roslyn 5.12.0."
+  },
+  {
+    "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
+    "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
   }
 ]
