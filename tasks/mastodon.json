@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/fix-a-window-handle-must-be-configured-sqlclient-active-directory-interactive",
-    "text": "Updated EF Core from 10.0.10 to 10.0.11 and local Azure Functions can no longer sign in to Azure SQL? SqlClient 6.1.6 routes Active Directory Interactive through the Windows WAM broker, which needs a window. UseWamBroker = false alone does nothing (measured); switch to Active Directory Default or bring your own client ID."
   }
 ]
