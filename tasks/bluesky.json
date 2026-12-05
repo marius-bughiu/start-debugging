@@ -46,9 +46,5 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
-  },
-  {
-    "slug": "2026/12/fix-cs0133-const-char-in-a-const-string-in-csharp",
-    "text": "CS0133 on \"\" + c with a const char? string + char binds to string + object and boxes. Keep a const string, match chars with [c]."
   }
 ]
