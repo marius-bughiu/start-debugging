@@ -86,5 +86,9 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
+  },
+  {
+    "slug": "2026/12/fix-cs0133-const-char-in-a-const-string-in-csharp",
+    "text": "Why can't a C# const string contain a const char? \"\" + c binds to string + object, boxing isn't allowed in constants, and $\"{c}\" needs string holes. Fix: make the string the source of truth, match chars via a one-element ReadOnlySpan<char> or [c] list patterns. Benchmarked on .NET 11: no cost, unlike c.ToString()."
   }
 ]
