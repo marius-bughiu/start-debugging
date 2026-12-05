@@ -106,7 +106,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - How to track Claude Code, Codex and OpenCode usage on Copilot billing with `totals_by_client` and `model_selection_mode` in the usage metrics API → slug: 2026/12/how-to-track-claude-code-codex-and-opencode-usage-in-copilot-usage-metrics
 - How to let Copilot fix failing Actions checks and merge conflicts on a PR automatically with Agent Merge ("Watch and fix") → slug: 2026/12/how-to-let-copilot-fix-failing-checks-and-merge-conflicts-with-agent-merge
 - How to estimate GitHub Agentic Workflows AI credit spend with `gh aw forecast` before enabling a workflow → slug: 2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast
-- How to publish a Cursor cloud-agent-built internal app with Live Apps: security checks, Cursor SSO sharing and admin publish approval
+- How to publish a Cursor cloud-agent-built internal app with Live Apps: security checks, Cursor SSO sharing and admin publish approval → slug: 2026/12/how-to-publish-a-cursor-cloud-agent-app-with-live-apps
 
 ## Fix / error
 
