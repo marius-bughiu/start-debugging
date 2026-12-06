@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/how-to-render-an-interactive-blazor-component-in-an-aspnet-core-mvc-view",
-    "text": "Rendering an interactive Blazor component from an ASP.NET Core MVC view on .NET 10: services, hub mapping, blazor.web.js and the Component Tag Helper. Plus the trap: an EditForm HTTP post from a view goes to the MVC action and Blazor silently ignores it. Reproduced with real requests on SDK 10.0.403."
   }
 ]
