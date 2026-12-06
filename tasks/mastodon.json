@@ -86,5 +86,9 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
+  },
+  {
+    "slug": "2026/12/fix-managed-agents-web-fetch-url-not-in-prior-context",
+    "text": "Claude Managed Agents web_fetch only fetches URLs seen in a user message, a web_search result or an earlier fetched page. System prompt, bash and MCP output don't count. Seeing url_not_allowed? Check the tool's domains, your org settings, and allowed_hosts, which match exact hosts only."
   }
 ]
