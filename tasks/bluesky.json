@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/how-to-render-an-interactive-blazor-component-in-an-aspnet-core-mvc-view",
+    "text": "Blazor component in an MVC view on .NET 10 renders, but the button is dead? You never mapped the /_blazor hub. Working setup:"
   }
 ]
