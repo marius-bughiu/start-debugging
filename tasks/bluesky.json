@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/flutter-3-50-2-strips-git-credentials-and-fixes-windows-image-crash",
+    "text": "Flutter 3.50.2 stops printing the token in your SDK remote URL, and fixes a Windows crash when images decode mid-frame."
   }
 ]
