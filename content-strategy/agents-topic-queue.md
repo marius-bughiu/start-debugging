@@ -149,7 +149,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - Fix: a Copilot agent command fails with permission or network denied after local sandboxing is enabled → slug: 2026/10/fix-copilot-agent-command-fails-with-permission-or-network-denied-after-enabling-local-sandboxing
 - Fix: Claude Code hooks fail with "Plugin directory does not exist" → slug: 2026/10/fix-claude-code-hooks-fail-with-plugin-directory-does-not-exist
 - Fix: Claude Managed Agents `web_fetch` returns `url_not_in_prior_context` or `url_not_allowed` → slug: 2026/12/fix-managed-agents-web-fetch-url-not-in-prior-context
-- Fix: self-paced Claude Code `/loop` stops after one turn instead of rescheduling (`CLAUDE_CODE_LOOP_KEEPALIVE`)
+- Fix: self-paced Claude Code `/loop` stops after one turn instead of rescheduling (`CLAUDE_CODE_LOOP_KEEPALIVE`) → slug: 2026/12/fix-self-paced-claude-code-loop-stops-after-one-turn
 - Fix: `claude -p` exits 1 because auto mode refused actions behind an LLM gateway (`CLAUDE_CODE_AUTO_MODE_SERVER`)
 - Fix: `Code Mode (experimental) isn't available` in Claude Code (API key helper, OpenTelemetry or agent teams turned on)
 - Fix: `codex exec` ignores project config and MCP servers in an untrusted directory (`--trust`)
