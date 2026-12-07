@@ -171,3 +171,32 @@ A local first patch repairs custom engagement events and search reporting, refre
 - Newsletter subscriber count:
 - Social referrals by source:
 - Next month's 3 priorities:
+
+## 2026-11
+
+**Shipped:**
+- 145 posts published in November (145 files added under `site/src/content/blog/2026/11/` by November commits): 28 `post:` (news, 19%), 87 `evergreen:` (60%), 30 `agents:` (21%). That's up from October's 135 (+7%), with the same mix. The 152 post commits in the month also include the seven `2026/10`-path posts committed on 11-01 (counted in October's entry). No `2026/11` post was committed after 11-30. This is the first full English-only month: no locale copies were added.
+- Maintenance runs: **pillar x3** (11-08, -15, -22; no run on 11-01 or 11-29), **freshness x0**, **link-pass x1** (11-08), **topic-refill x2** (11-07, -21; no run on 11-14 or 11-28). Also fired: gsc harvest x4 (11-07, -14, -21, -28), agents-queue refill x2 (11-07, -14), evergreen resurface draft x5 (11-01, -08, -15, -22, -29), weekly link-rot reports x3 (11-08, -15, -22; no 11-01 or 11-29 report).
+- **Weekly routines are firing unevenly.** Pillar and topic-refill both missed two of their slots, and the 11-29 Sunday batch ran only the evergreen resurface draft. internal-linking ran once again (11-08), so the weekly cadence is still not back. That makes three months in a row with one or zero passes.
+- **The broken-link count jumped (159 → 776 → 820 → 874, 833 on 12-06), but the cause is mostly a checker change, not new rot.** The 11-01 commit `Harden SEO checks…` rewrote `site/scripts/link-rot-check.mjs` and added a classification. In the 11-08 report, 745 of the 776 entries are `rate-limited` (HTTP 429, 717 of them on `learn.microsoft.com`), and only 5 are `confirmed-missing`. Confirmed-missing went 5 → 8 → 51 → 14 across the weekly reports. So the headline number in the commit subject now overstates real dead links by about 50×. Either throttle requests to learn.microsoft.com or report confirmed-missing separately in the commit subject. Otherwise the weekly number tells you nothing.
+- **freshness: eighth consecutive `x0`.** `site/scripts/freshness-pass.mjs` still does not exist, and `site/package.json:19-20` still declares `freshness-pass` / `freshness-pass:apply`.
+- Roadmap items checked off: not diffable (`TRAFFIC_ROADMAP.md` is gitignored). Current state: **33 of 40** `### [x]` items checked, unchanged from October and flat for six months.
+- Top topic clusters (tags across the 145 new posts): `dotnet` (64), `csharp` (46), `ai-agents` (39). Next tier: `dotnet-11` (34), `errors` (32), `dotnet-10` (26), `flutter` (23), `dart` (18), `security` (14), `llm` (14), `github-copilot` (12), `performance` (11), `claude-code` (10). `dotnet-11` came back to #4 (16 → 34), driven by the 11-11 GA post and its follow-ups. Flutter/Dart fell (34 → 23, 25 → 18).
+- Other notable commits: the 11-01/11-02 site batch (related-article sidebar, theme/navigation/SEO work, hardened SEO checks and article images, JSON-LD code-example fix, reviewed-article corrections, publishing-credits and AI-editorial-process note), distribute fixes for English-only announcing, and `chore: traffic retro 2026-10`.
+
+**Search signal: rolling 28-day search comparison** (GSC property `sc-domain:startdebugging.net`, search type `web`, data state `final`; exported 2026-12-05T18:02:34Z, 2 days before this retro, so current)
+- Current window: 2026-11-05 to 2026-12-02; prior window: 2026-10-08 to 2026-11-04. These are rolling windows, not calendar-month totals. November 1-4 falls in the prior window, and the current window runs into December.
+- Clicks: 12 → 8 (−4, −33.3%)
+- Impressions: 919 → 1,767 (+848, +92.3%)
+- CTR: 1.31% → 0.45% (−0.85 pp)
+- Average position: 16.49 → 35.62 (aggregate; query mix may differ). Impressions nearly doubled while average position got much worse. That pattern fits the site showing up for more queries at deep positions, not existing rankings slipping. Without a query-level export this is not confirmed. The click counts are too small to read as a trend in either direction.
+- Query-level ranking wins: not assessed from the available exports.
+- Page-2 opportunities from the filtered export: none met the filters. `gsc-candidates.json` has two rows at page-2 positions (`jsonunmappedmemberhandling` pos 14, `msb3027` pos 16), but each has 1 impression, far below the >50 threshold. `gsc-rising.json` is empty. `gsc-low-ctr-pages.json` again has only `/archive/` (pos 22.48, 103 imp, 0 clicks), which is a navigation page, not an article.
+- Indexing: `gsc-not-indexed.json` (generated 2026-12-05) has **50 of 50 sampled recent URLs not indexed**: 39 "URL is unknown to Google", 11 "Discovered - currently not indexed". That's the same 50/50 result as October's sample. Discovery of new posts is still the bottleneck. The 12-URL cohort audit (`gsc-indexing-audit-latest.json`) was last generated 2026-11-01 and is stale, so it is not reported here.
+
+**Manual fill (user):**
+- Sessions / users:
+- Top 10 landing pages:
+- Newsletter subscriber count:
+- Social referrals by source:
+- Next month's 3 priorities:
