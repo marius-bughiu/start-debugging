@@ -46,9 +46,5 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
-  },
-  {
-    "slug": "2026/12/what-is-the-maximum-argument-length-for-process-start-in-dotnet",
-    "text": "Process.Start arg limits: Windows 32,767 chars for the whole command line, macOS 1 MiB, Linux 2 MiB and 128 KiB per arg."
   }
 ]

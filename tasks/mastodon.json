@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/what-is-the-maximum-argument-length-for-process-start-in-dotnet",
-    "text": "How long can Process.Start arguments be? Windows: 32,767 UTF-16 chars for the whole command line, quoted file name included. macOS and Linux: argv AND the environment share ARG_MAX, pointers count too (measured to the byte on .NET 11). Linux also rejects any single argument over 128 KiB."
   }
 ]
