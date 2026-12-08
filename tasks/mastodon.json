@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/does-marshaling-a-string-through-a-reverse-pinvoke-callback-leak-memory-in-dotnet",
-    "text": "Reverse P/Invoke string leak, measured on .NET 11: strings native passes into a C# callback are safe, but a returned or ref-assigned string is a fresh CoTaskMemAlloc buffer native must free. Gotcha: a ref string's incoming buffer is freed and replaced on every call, even if C# never assigns it."
   }
 ]
