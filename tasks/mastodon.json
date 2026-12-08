@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/what-does-datetime-ticks-represent-when-kind-is-unspecified",
-    "text": "What does DateTime.Ticks mean when Kind is Unspecified? It is the wall-clock reading as 100 ns steps since 0001-01-01, no zone needed. Kind is two extra bits that ==, CompareTo and subtraction ignore. The trap: ToUniversalTime guesses local, ToLocalTime guesses UTC. Tested on .NET 11 under 4 TZ values."
   }
 ]
