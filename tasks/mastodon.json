@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/december-2026-dotnet-patch-11-0-1-msquic-rce-and-no-dotnet-8-or-9",
-    "text": ".NET 11.0.1 and 10.0.16 are out with 24 CVEs, led by a CVSS 9.8 MsQuic RCE that hits HTTP/3 and System.Net.Quic on Windows. It is also the first Patch Tuesday with no .NET 8 or 9 build, and 11.0.1 finally fixes the Enum.Equals JIT crash."
   }
 ]

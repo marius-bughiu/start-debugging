@@ -46,9 +46,5 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
-  },
-  {
-    "slug": "2026/12/december-2026-dotnet-patch-11-0-1-msquic-rce-and-no-dotnet-8-or-9",
-    "text": "December .NET patch: 11.0.1 and 10.0.16 fix a CVSS 9.8 MsQuic use-after-free on Windows. .NET 8 and 9 get nothing."
   }
 ]
