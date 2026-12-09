@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/fix-claude-code-code-mode-experimental-isnt-available",
-    "text": "\"Code Mode (experimental) isn't available\" in Claude Code means one start-up check failed: an API key helper, a gateway base URL, an alias model or --restricted. Fix that one and restart. If the reason mentions OpenTelemetry or agent teams, don't turn them off: those limits are gone since v2.1.333, so just update."
   }
 ]
