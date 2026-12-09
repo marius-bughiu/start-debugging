@@ -151,7 +151,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - Fix: Claude Managed Agents `web_fetch` returns `url_not_in_prior_context` or `url_not_allowed` → slug: 2026/12/fix-managed-agents-web-fetch-url-not-in-prior-context
 - Fix: self-paced Claude Code `/loop` stops after one turn instead of rescheduling (`CLAUDE_CODE_LOOP_KEEPALIVE`) → slug: 2026/12/fix-self-paced-claude-code-loop-stops-after-one-turn
 - Fix: `claude -p` exits 1 because auto mode refused actions behind an LLM gateway (`CLAUDE_CODE_AUTO_MODE_SERVER`) → slug: 2026/12/fix-claude-p-exits-1-auto-mode-could-not-check-actions-behind-a-gateway
-- Fix: `Code Mode (experimental) isn't available` in Claude Code (API key helper, OpenTelemetry or agent teams turned on)
+- Fix: `Code Mode (experimental) isn't available` in Claude Code (API key helper, OpenTelemetry or agent teams turned on) → slug: 2026/12/fix-claude-code-code-mode-experimental-isnt-available
 - Fix: `codex exec` ignores project config and MCP servers in an untrusted directory (`--trust`)
 - Fix: Claude Code aborts API requests after 5 minutes with slow or local models (`BUN_CONFIG_HTTP_IDLE_TIMEOUT`)
 - Fix: Cursor CLI (`cursor-agent`) `MCP error -32000: Connection closed` for a stdio MCP server on Windows that works in the IDE
