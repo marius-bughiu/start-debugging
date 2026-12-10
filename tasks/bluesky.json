@@ -46,9 +46,5 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
-  },
-  {
-    "slug": "2026/12/visual-studio-18-13-http-files-send-graphql-and-windows-auth",
-    "text": "Visual Studio 18.13 .http files now send GraphQL with one header, do Negotiate/NTLM per request, and chain [*] from JSON arrays."
   }
 ]
