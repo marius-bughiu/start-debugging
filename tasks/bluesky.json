@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/why-does-new-cultureinfo-accept-a-culture-that-does-not-exist-in-dotnet",
+    "text": "new CultureInfo(\"en-UN\") works on .NET 11 because ICU fakes cultures. predefinedOnly: true rejects them, but not en_US."
   }
 ]
