@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/why-ca1001-does-not-fire-for-a-disposable-auto-property-in-csharp",
-    "text": "Why does CA1001 warn for `MemoryStream Data = new();` but not `MemoryStream Data { get; } = new();`? The analyzer only listens to field initializers, and an auto-property initializer is a property initializer. Fixed for the .NET 12 SDK. Bonus: CA2213 never reports MemoryStream at all."
   }
 ]
