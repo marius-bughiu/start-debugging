@@ -46,9 +46,5 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
-  },
-  {
-    "slug": "2026/12/fix-rz10012-derived-blazor-component-after-upgrading-to-dotnet-11-sdk",
-    "text": "SDK 11.0.100 drops the base class of some Blazor components, so whatever @inherits them hits RZ10012. One-file fix:"
   }
 ]
