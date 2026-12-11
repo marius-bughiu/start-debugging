@@ -46,9 +46,5 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
-  },
-  {
-    "slug": "2026/12/fix-claude-code-aborts-requests-after-5-minutes-with-slow-or-local-models",
-    "text": "Claude Code on Ollama dying at exactly 5m0s? It's the body idle timer: API_FORCE_IDLE_TIMEOUT=0 plus 2.1.328+."
   }
 ]
