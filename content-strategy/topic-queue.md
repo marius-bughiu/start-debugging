@@ -220,6 +220,7 @@ Source of high-intent evergreen topics for `content-strategy/evergreen-prompt.md
 
 ## Fix / error
 
+- Fix: Azurite 400 Bad Request from Testcontainers when the blob endpoint is host.docker.internal | demand: https://stackoverflow.com/questions/80020686 (score 1, asked 2026-12) | contribution: request lines captured for 5 client shapes x 6 endpoints on Azure.Storage.Blobs 12.30.2, IsHostIPEndPointStyle heuristic, GetBlobContainerClient partial-workaround trap, IPv6 FormatException, verified IPv4 helper → slug: 2026/12/fix-azurite-400-bad-request-with-testcontainers-and-host-docker-internal
 - Fix: `System.InvalidOperationException: No connection string named 'DefaultConnection' could be found` → slug: 2026/05/fix-no-connection-string-named-defaultconnection
 - Fix: `The instance of entity type X cannot be tracked because another instance with the same key value is already being tracked` → slug: 2026/05/fix-instance-of-entity-type-cannot-be-tracked-same-key-value
 - Fix: `A second operation was started on this context instance before a previous operation completed` → slug: 2026/05/fix-second-operation-was-started-on-this-context-instance
