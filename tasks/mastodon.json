@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/fix-property-this-not-found-on-type-jsonelement-in-minimal-api-validation",
-    "text": "\"Property 'this[]' not found on type 'JsonElement'\" in .NET 10 minimal APIs comes from the validation source generator emitting indexers. The fix shipped in targeting pack 10.0.10, not 10.0.9 as the PR milestone says, and an app built on an old SDK keeps crashing on a patched runtime."
   }
 ]
