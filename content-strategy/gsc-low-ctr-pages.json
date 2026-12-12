@@ -1,8 +1,15 @@
 [
   {
     "page": "https://startdebugging.net/archive/",
-    "position": 22.48,
+    "position": 35.36,
     "impressions": 103,
+    "clicks": 0,
+    "ctr": 0
+  },
+  {
+    "page": "https://startdebugging.net/pt-br/2012/02/how-to-install-windows-8-using-a-usb-drive/",
+    "position": 62.03,
+    "impressions": 62,
     "clicks": 0,
     "ctr": 0
   }
