@@ -154,7 +154,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - Fix: `Code Mode (experimental) isn't available` in Claude Code (API key helper, OpenTelemetry or agent teams turned on) → slug: 2026/12/fix-claude-code-code-mode-experimental-isnt-available
 - Fix: `codex exec` ignores project config and MCP servers in an untrusted directory (`--trust`) → slug: 2026/12/fix-codex-exec-ignores-project-config-and-mcp-servers-in-an-untrusted-directory
 - Fix: Claude Code aborts API requests after 5 minutes with slow or local models (`BUN_CONFIG_HTTP_IDLE_TIMEOUT`) → slug: 2026/12/fix-claude-code-aborts-requests-after-5-minutes-with-slow-or-local-models
-- Fix: Cursor CLI (`cursor-agent`) `MCP error -32000: Connection closed` for a stdio MCP server on Windows that works in the IDE
+- Fix: Cursor CLI (`cursor-agent`) `MCP error -32000: Connection closed` for a stdio MCP server on Windows that works in the IDE → slug: 2026/12/fix-cursor-cli-mcp-error-32000-connection-closed-stdio-server-on-windows
 
 ## Vs / comparison
 
