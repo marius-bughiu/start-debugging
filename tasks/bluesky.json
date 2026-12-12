@@ -46,9 +46,5 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
-  },
-  {
-    "slug": "2026/12/how-to-let-a-csharp-implicit-conversion-accept-a-bare-null",
-    "text": "Implicit operators from string and StringBuilder make `x = null` fail with CS0037. Why C# can't pick one, and fixes tested on SDK 11."
   }
 ]
