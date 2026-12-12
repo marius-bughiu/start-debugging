@@ -86,5 +86,9 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
+  },
+  {
+    "slug": "2026/12/why-ioptionsmonitor-onchange-does-not-fire-when-you-change-iconfiguration-in-code",
+    "text": "Writing config[\"Key\"] = value in .NET updates IConfiguration, but IOptionsMonitor keeps the old value and OnChange never runs: the setter raises no change token. Measured on .NET 10 and 11: Reload() works but fires OnChange 5 times and silently discards writes to keys that live in appsettings.json."
   }
 ]
