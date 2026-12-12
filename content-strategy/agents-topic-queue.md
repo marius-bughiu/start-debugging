@@ -107,6 +107,17 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - How to let Copilot fix failing Actions checks and merge conflicts on a PR automatically with Agent Merge ("Watch and fix") → slug: 2026/12/how-to-let-copilot-fix-failing-checks-and-merge-conflicts-with-agent-merge
 - How to estimate GitHub Agentic Workflows AI credit spend with `gh aw forecast` before enabling a workflow → slug: 2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast
 - How to publish a Cursor cloud-agent-built internal app with Live Apps: security checks, Cursor SSO sharing and admin publish approval → slug: 2026/12/how-to-publish-a-cursor-cloud-agent-app-with-live-apps
+- How to block a skill's inline shell commands before they run with Claude Code's `PreSkillShellCommand` hook
+- How to add dynamic per-request HTTP headers to Claude Code model calls with `customHeadersHelper`
+- How to return a long-running tool result from the Claude Messages API with async tools (`status: "running"` plus a wait tool)
+- How to turn on GitHub Copilot programmatic tool calling and audit what `run_program` executes in Copilot CLI, VS Code and the SDK
+- How to let GitHub Copilot CLI drive Chrome with Browser Use and the Copilot Chrome extension
+- How to run Codex Cloud tasks from CI with `codex exec --cloud` and parse the streamed JSON results
+- How to manage Claude Managed Agents and Anthropic org settings as code with the `anthropics/anthropic` Terraform provider
+- How to restrict GitHub Copilot to plugin-only customizations with `strictPluginOnlyCustomization` and `strictKnownMarketplaces`
+- How to steer a running Cursor Cloud Agent from Slack, Teams or a GitHub PR comment with multiplayer agents and Team Followups
+- How to sign in to an MCP server whose OAuth app allows only one redirect port with Claude Code `--callback-port`
+- How to stop oversized MCP tool results from flooding Claude Code's context with `anthropic/maxResultSizeChars`
 
 ## Fix / error
 
@@ -155,6 +166,11 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - Fix: `codex exec` ignores project config and MCP servers in an untrusted directory (`--trust`) → slug: 2026/12/fix-codex-exec-ignores-project-config-and-mcp-servers-in-an-untrusted-directory
 - Fix: Claude Code aborts API requests after 5 minutes with slow or local models (`BUN_CONFIG_HTTP_IDLE_TIMEOUT`) → slug: 2026/12/fix-claude-code-aborts-requests-after-5-minutes-with-slow-or-local-models
 - Fix: Cursor CLI (`cursor-agent`) `MCP error -32000: Connection closed` for a stdio MCP server on Windows that works in the IDE → slug: 2026/12/fix-cursor-cli-mcp-error-32000-connection-closed-stdio-server-on-windows
+- Fix: `claude -p` refuses to continue another account's or API key's session after Claude Code 2.1.341 (`--allow-account-switch`)
+- Fix: Claude Code stops at launch with a multi-value `--allowedTools` or `--tools` list after 2.1.333
+- Fix: sandboxed `git clone` or `git init` fails with "Operation not permitted" in Claude Code on macOS (`sandbox.allowNewRepositories`)
+- Fix: Claude Code sandbox on Linux breaks after 2.1.346 starts preferring the system `bwrap` and `socat` (`sandbox.bwrapPath`, `sandbox.socatPath`)
+- Fix: requests to `claude-sonnet-4-5` fail after Anthropic retired it on 2026-11-30
 
 ## Vs / comparison
 
@@ -194,6 +210,8 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - Copilot Automations vs GitHub Agentic Workflows: which to use for repo automation now both are GA
 - Git worktree isolation vs Claude Code's sandbox vs a container: which one stops a subagent's test from running `rm -rf ~`
 - OpenAI 12-hour prompt caching vs Claude prompt cache TTLs: write cost, break-even and when the longer cache pays off
+- Copilot programmatic tool calling vs Claude Code Code Mode vs Codex Code Mode: how each runs model-written scripts against tools
+- Claude Messages API async tools vs the MCP Tasks extension for long-running tool calls
 
 ## Migration / upgrade
 
@@ -225,6 +243,8 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - Migrate Claude fast mode off `claude-opus-4-8` before `speed: "fast"` stops working on 2026-11-30
 - Migrate an MCP Ruby SDK server to `mcp` 1.8 to serve 2026-07-28 stateless clients alongside the session handshake
 - Migrate from Cursor's retired terminal Cmd+K to generating shell commands with Agent
+- Migrate Codex CLI scripts off the removed `codex cloud` / `codex apply` and deprecated `-c` overrides to `codex exec --cloud` (Codex 0.175)
+- Migrate Microsoft Agent Framework declarative workflows to the allowed-host `DefaultHttpRequestHandler` and `DefaultMcpToolHandler` (.NET 1.29, Python 1.25)
 
 ## Patterns
 
@@ -256,6 +276,8 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - Patterns: auditing Claude Code Code Mode scripts with a `PreToolUse` hook that matches `REPL` and reads `tool_input.code`
 - Patterns: supervising `claude remote-control` as a service with exit codes `4` and `69` and a pinned `--settings` file
 - Patterns: capping Copilot Automations spend with per-run, daily, weekly and monthly AI credit limits and the "Can be triggered by" setting
+- Patterns: tracing Claude Code agent runs with OpenTelemetry (`OTEL_LOG_SYSTEM_PROMPTS`, `canonical_model`, `error.type` on spans)
+- Patterns: pinning effort and model org-wide in Claude Code with `lockedEffortLevel` and managed settings
 
 ## What is / concept
 
@@ -282,6 +304,9 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - What are Claude message threads and how do they differ from prompt caching
 - What is the MCP file uploads extension (`io.modelcontextprotocol/files`): `x-mcp-file`, `upload_required` results and `requestState` retries
 - What is Claude Code's `agent_summary` query and does `disableAgentView` stop background agents from spending tokens on it
+- What is `prefix_mismatch_behavior` in the Claude API and when should a request fail instead of silently re-caching
+- What are workload authorization grants in Claude Managed Agents and when do you need one
+- What is GitHub Copilot Evals and how do you evaluate a custom agent with it
 
 ---
 
