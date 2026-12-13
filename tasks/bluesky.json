@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/how-to-stop-hybridcache-from-caching-null-results-in-aspnetcore",
+    "text": "HybridCache caches a null from the factory for 5 minutes. On .NET 11 the factory can opt that one result out of L1 and L2."
   }
 ]
