@@ -3,7 +3,7 @@ title: "The .NET 11 tracker"
 description: "Track the .NET 11 release candidate, support policy, runtime changes and upgrade checks, with links to integration testing, EF Core and request logging guides."
 tagline: "One bookmark for the whole .NET 11 cycle."
 pubDate: 2026-04-18
-updatedDate: 2026-12-06
+updatedDate: 2026-12-13
 indexTags:
   - ".net 11"
   - "dotnet 11"
@@ -11,7 +11,7 @@ indexTags:
   - "dotnet-11"
 ---
 
-**.NET 11 is generally available.** Runtime 11.0.0 and SDK 11.0.100 shipped on November 10, 2026; start with [what to change in your project at GA](/2026/11/dotnet-11-is-generally-available-what-to-change-in-your-project/). It is a Standard Term Support (STS) release, while .NET 8 and 9 [left support the same day](/2026/11/dotnet-8-and-dotnet-9-reach-end-of-support-on-november-10-2026/), so teams on .NET 8 LTS should weigh it against .NET 10 LTS. Watch for [a JIT bug in `Enum.Equals`](/2026/12/fix-nullreferenceexception-enum-equals-nullable-enum-on-dotnet-11/) that throws on a null nullable enum in 11.0.0.
+**.NET 11 is generally available.** Runtime 11.0.0 and SDK 11.0.100 shipped on November 10, 2026; start with [what to change in your project at GA](/2026/11/dotnet-11-is-generally-available-what-to-change-in-your-project/). It is a Standard Term Support (STS) release, while .NET 8 and 9 [left support the same day](/2026/11/dotnet-8-and-dotnet-9-reach-end-of-support-on-november-10-2026/), so teams on .NET 8 LTS should weigh it against .NET 10 LTS. Patch to [11.0.1](/2026/12/december-2026-dotnet-patch-11-0-1-msquic-rce-and-no-dotnet-8-or-9/) (a CVSS 9.8 MsQuic fix) and watch [the `Enum.Equals` JIT bug](/2026/12/fix-nullreferenceexception-enum-equals-nullable-enum-on-dotnet-11/).
 
 **Correction, November 2, 2026.** An earlier version listed RC2 as newest and described the .NET 8 to 11 move as LTS-to-LTS. The index now selects .NET 11 tags so articles about other versions no longer appear solely because they carry a general .NET tag.
 
