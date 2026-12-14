@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/how-to-detect-impeller-or-skia-at-runtime-in-flutter",
-    "text": "Need an About screen that says 'Rendered with Impeller'? ui.ImageFilter.isShaderFilterSupported is literally the engine's _impellerEnabled flag. Verified on Flutter 3.44.8: false on macOS by default, true on iOS even with the opt-out, and on an Android emulator Impeller runs on OpenGLES, not Vulkan."
   }
 ]
