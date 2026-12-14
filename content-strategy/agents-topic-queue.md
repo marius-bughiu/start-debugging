@@ -108,7 +108,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - How to estimate GitHub Agentic Workflows AI credit spend with `gh aw forecast` before enabling a workflow → slug: 2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast
 - How to publish a Cursor cloud-agent-built internal app with Live Apps: security checks, Cursor SSO sharing and admin publish approval → slug: 2026/12/how-to-publish-a-cursor-cloud-agent-app-with-live-apps
 - How to block a skill's inline shell commands before they run with Claude Code's `PreSkillShellCommand` hook → slug: 2026/12/how-to-block-a-skills-inline-shell-commands-with-preskillshellcommand
-- How to add dynamic per-request HTTP headers to Claude Code model calls with `customHeadersHelper`
+- How to add dynamic per-request HTTP headers to Claude Code model calls with `customHeadersHelper` → slug: 2026/12/how-to-add-dynamic-per-request-headers-to-claude-code-with-customheadershelper
 - How to return a long-running tool result from the Claude Messages API with async tools (`status: "running"` plus a wait tool)
 - How to turn on GitHub Copilot programmatic tool calling and audit what `run_program` executes in Copilot CLI, VS Code and the SDK
 - How to let GitHub Copilot CLI drive Chrome with Browser Use and the Copilot Chrome extension
