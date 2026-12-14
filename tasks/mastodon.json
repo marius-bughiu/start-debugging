@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/how-to-add-dynamic-per-request-headers-to-claude-code-with-customheadershelper",
-    "text": "Your LLM gateway wants a key in Authorization plus a short-lived token in its own header? Claude Code 2.1.341 adds customHeadersHelper: it runs your script, caches the JSON headers and refreshes them on TTL, an expiring JWT or a 401/403. Gotcha: project settings can't set it, and the headers ride on every model request."
   }
 ]
