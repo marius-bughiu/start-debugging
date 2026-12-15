@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/how-to-make-a-custom-logging-wrapper-raise-ca2254",
-    "text": "No attribute makes CA2254 cover a custom logging wrapper: the rule only checks Microsoft's LoggerExtensions. Tested on .NET 11: the namespace trick silences CA2254 app-wide, an interpolated-string-handler overload misses concatenation and variables, and a small [MessageTemplate] analyzer matches CA2254 on every case."
   }
 ]
