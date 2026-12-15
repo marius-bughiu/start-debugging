@@ -86,5 +86,9 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
+  },
+  {
+    "slug": "2026/12/maui-11-0-20-fixes-invisible-borders-from-appthemebinding-in-xaml-source-gen",
+    "text": "Upgraded a MAUI app to .NET 11 and your themed Borders went blank? The default SourceGen inflator never converted AppThemeBinding values in Style setters to brushes. MAUI 11.0.20 fixes it, plus a Grid Auto/star measuring bug that cut off list items. Workaround for 11.0.10 inside."
   }
 ]
