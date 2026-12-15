@@ -109,7 +109,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - How to publish a Cursor cloud-agent-built internal app with Live Apps: security checks, Cursor SSO sharing and admin publish approval → slug: 2026/12/how-to-publish-a-cursor-cloud-agent-app-with-live-apps
 - How to block a skill's inline shell commands before they run with Claude Code's `PreSkillShellCommand` hook → slug: 2026/12/how-to-block-a-skills-inline-shell-commands-with-preskillshellcommand
 - How to add dynamic per-request HTTP headers to Claude Code model calls with `customHeadersHelper` → slug: 2026/12/how-to-add-dynamic-per-request-headers-to-claude-code-with-customheadershelper
-- How to return a long-running tool result from the Claude Messages API with async tools (`status: "running"` plus a wait tool)
+- How to return a long-running tool result from the Claude Messages API with async tools (`status: "running"` plus a wait tool) → slug: 2026/12/how-to-return-a-long-running-tool-result-from-the-claude-messages-api-with-async-tools
 - How to turn on GitHub Copilot programmatic tool calling and audit what `run_program` executes in Copilot CLI, VS Code and the SDK
 - How to let GitHub Copilot CLI drive Chrome with Browser Use and the Copilot Chrome extension
 - How to run Codex Cloud tasks from CI with `codex exec --cloud` and parse the streamed JSON results
