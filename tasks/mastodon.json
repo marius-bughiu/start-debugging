@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/how-to-make-a-reusable-fluentvalidation-rule-skip-null-or-empty-strings",
-    "text": "Making a shared FluentValidation rule optional without repeating .When() everywhere: read the value through the rule's own accessor in Configure(). The popular reflection-on-PropertyPath answer silently turns off validation inside ChildRules, and RuleForEach needs .Where(), not a condition. FluentValidation 12.2, .NET 11."
   }
 ]
