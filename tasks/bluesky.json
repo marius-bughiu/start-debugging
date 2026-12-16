@@ -46,9 +46,5 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
-  },
-  {
-    "slug": "2026/12/claude-code-2-1-348-userpromptsubmit-hooks-see-pasted-images-and-documents",
-    "text": "Claude Code 2.1.348: UserPromptSubmit hooks now get an attachments array, so a hook can block a pasted PDF before it reaches the model."
   }
 ]
