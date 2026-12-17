@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/how-to-let-github-copilot-cli-drive-chrome-with-browser-use",
+    "text": "Copilot CLI can now drive your signed-in Chrome. Setup in 4 steps, per-site approvals, and how to kill it org-wide."
   }
 ]

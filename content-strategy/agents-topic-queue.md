@@ -111,7 +111,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - How to add dynamic per-request HTTP headers to Claude Code model calls with `customHeadersHelper` → slug: 2026/12/how-to-add-dynamic-per-request-headers-to-claude-code-with-customheadershelper
 - How to return a long-running tool result from the Claude Messages API with async tools (`status: "running"` plus a wait tool) → slug: 2026/12/how-to-return-a-long-running-tool-result-from-the-claude-messages-api-with-async-tools
 - How to turn on GitHub Copilot programmatic tool calling and audit what `run_program` executes in Copilot CLI, VS Code and the SDK → slug: 2026/12/how-to-turn-on-github-copilot-programmatic-tool-calling-and-audit-run-program
-- How to let GitHub Copilot CLI drive Chrome with Browser Use and the Copilot Chrome extension
+- How to let GitHub Copilot CLI drive Chrome with Browser Use and the Copilot Chrome extension → slug: 2026/12/how-to-let-github-copilot-cli-drive-chrome-with-browser-use
 - How to run Codex Cloud tasks from CI with `codex exec --cloud` and parse the streamed JSON results
 - How to manage Claude Managed Agents and Anthropic org settings as code with the `anthropics/anthropic` Terraform provider
 - How to restrict GitHub Copilot to plugin-only customizations with `strictPluginOnlyCustomization` and `strictKnownMarketplaces`
