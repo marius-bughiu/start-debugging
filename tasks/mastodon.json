@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/mcp-csharp-sdk-2-5-drops-net-8-and-net-9-and-adds-net-11",
-    "text": "ModelContextProtocol 2.5.0 removes the net8.0 and net9.0 targets and adds net11.0. AspNetCore apps on .NET 8/9 fail restore, Core apps fall back to netstandard2.0 with warnings, and .NET 10 apps may hit NU1605. Also: ToContentBlock stops wrapping function results, and a new WithResultMarshaling hook."
   }
 ]
