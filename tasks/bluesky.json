@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/why-is-my-flutter-app-bundle-over-100-mb-with-debugsymbollevel-full",
+    "text": "A Flutter counter app: 42.8 MB AAB with SYMBOL_TABLE, 130.1 MB with FULL. Same bytes on users' phones. Where the 87 MB goes:"
   }
 ]
