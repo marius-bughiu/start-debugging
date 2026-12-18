@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/why-is-my-flutter-app-bundle-over-100-mb-with-debugsymbollevel-full",
-    "text": "Flutter app bundle jumped past 100 MB after an upgrade? Since Flutter 3.32 the engine ships unstripped, so debugSymbolLevel FULL packs ~36 MB of engine DWARF per ABI into the AAB. Users download the same bytes. Use SYMBOL_TABLE; NONE fails Flutter's strip check."
   }
 ]
