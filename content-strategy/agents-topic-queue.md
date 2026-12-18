@@ -112,7 +112,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - How to return a long-running tool result from the Claude Messages API with async tools (`status: "running"` plus a wait tool) → slug: 2026/12/how-to-return-a-long-running-tool-result-from-the-claude-messages-api-with-async-tools
 - How to turn on GitHub Copilot programmatic tool calling and audit what `run_program` executes in Copilot CLI, VS Code and the SDK → slug: 2026/12/how-to-turn-on-github-copilot-programmatic-tool-calling-and-audit-run-program
 - How to let GitHub Copilot CLI drive Chrome with Browser Use and the Copilot Chrome extension → slug: 2026/12/how-to-let-github-copilot-cli-drive-chrome-with-browser-use
-- How to run Codex Cloud tasks from CI with `codex exec --cloud` and parse the streamed JSON results
+- How to run Codex Cloud tasks from CI with `codex exec --cloud` and parse the streamed JSON results → slug: 2026/12/how-to-run-codex-cloud-tasks-from-ci-with-codex-exec-cloud
 - How to manage Claude Managed Agents and Anthropic org settings as code with the `anthropics/anthropic` Terraform provider
 - How to restrict GitHub Copilot to plugin-only customizations with `strictPluginOnlyCustomization` and `strictKnownMarketplaces`
 - How to steer a running Cursor Cloud Agent from Slack, Teams or a GitHub PR comment with multiplayer agents and Team Followups
