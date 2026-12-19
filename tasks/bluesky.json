@@ -46,9 +46,5 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
-  },
-  {
-    "slug": "2026/12/fix-nu1202-not-compatible-with-net10-0-netframework-version-v10-0",
-    "text": "NU1202 says net10.0 is \".NETFramework,Version=v10.0\"? A stale MSBuildSDKsPath env var is loading an ancient SDK."
   }
 ]
