@@ -86,5 +86,9 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
+  },
+  {
+    "slug": "2026/12/aspire-17-0-2-compose-and-kubernetes-dashboard-leaves-the-nightly-image",
+    "text": "Aspire 17.0.2 switches generated Docker Compose and Kubernetes manifests from mcr.microsoft.com/aspire/nightly/dashboard to the stable repository. Files you already generated with 17.0.0 or 17.0.1 still point at nightly, so grep your output. Also: Windows AppHost restarts stop failing with MSB4166."
   }
 ]
