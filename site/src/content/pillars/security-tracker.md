@@ -3,7 +3,7 @@ title: "The security tracker"
 description: "Security for .NET, Flutter, and coding-agent users in one place: authentication, CVE patches, serialization and supply-chain risks, secrets, and locking down AI agents."
 tagline: "The patches, configs, and guardrails worth acting on."
 pubDate: 2026-09-27
-updatedDate: 2026-12-13
+updatedDate: 2026-12-20
 indexTags:
   - "security"
   - "prompt-injection"

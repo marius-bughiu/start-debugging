@@ -1,6 +1,6 @@
 {
-  "lastRun": "2026-12-13",
-  "totalEnglishPublishedPosts": 1287,
+  "lastRun": "2026-12-20",
+  "totalEnglishPublishedPosts": 1322,
   "note": "Counts mirror getPillarPosts() in site/src/lib/blog.ts via selectPillarPosts(): English, non-draft posts whose canonicalized tags intersect indexTags (and indexRequireAnyTags when set).",
   "pillars": {
     "aspnetcore-11-cheat-sheet": {
@@ -9,9 +9,9 @@
         "aspnet-core",
         "aspnet"
       ],
-      "count": 148,
-      "previousCount": 141,
-      "updatedDate": "2026-12-13",
+      "count": 151,
+      "previousCount": 148,
+      "updatedDate": "2026-12-20",
       "lastPassAction": "updated"
     },
     "async-and-concurrency-in-csharp": {
@@ -29,8 +29,8 @@
       ],
       "count": 49,
       "previousCount": 49,
-      "updatedDate": "2026-12-06",
-      "lastPassAction": "skipped (count unchanged, updatedDate 7 days old)"
+      "updatedDate": "2026-12-20",
+      "lastPassAction": "updated (count unchanged, updatedDate 14 days old; date bump only)"
     },
     "coding-agents-tracker": {
       "indexTags": [
@@ -43,9 +43,9 @@
         "agent-skills",
         "microsoft-agent-framework"
       ],
-      "count": 309,
-      "previousCount": 299,
-      "updatedDate": "2026-12-13",
+      "count": 320,
+      "previousCount": 309,
+      "updatedDate": "2026-12-20",
       "lastPassAction": "updated"
     },
     "csharp-14-features": {
@@ -57,18 +57,18 @@
         "csharp",
         "c# language"
       ],
-      "count": 442,
-      "previousCount": 426,
-      "updatedDate": "2026-12-13",
+      "count": 456,
+      "previousCount": 442,
+      "updatedDate": "2026-12-20",
       "lastPassAction": "updated"
     },
     "dotnet-10-tracker": {
       "indexTags": [
         "dotnet-10"
       ],
-      "count": 143,
-      "previousCount": 134,
-      "updatedDate": "2026-12-13",
+      "count": 148,
+      "previousCount": 143,
+      "updatedDate": "2026-12-20",
       "lastPassAction": "updated"
     },
     "dotnet-11-tracker": {
@@ -78,9 +78,9 @@
         ".net 11 preview",
         "dotnet-11"
       ],
-      "count": 382,
-      "previousCount": 367,
-      "updatedDate": "2026-12-13",
+      "count": 402,
+      "previousCount": 382,
+      "updatedDate": "2026-12-20",
       "lastPassAction": "updated"
     },
     "efcore-11-cheat-sheet": {
@@ -91,9 +91,9 @@
         "efcore-11",
         "entity-framework"
       ],
-      "count": 123,
-      "previousCount": 122,
-      "updatedDate": "2026-12-13",
+      "count": 126,
+      "previousCount": 123,
+      "updatedDate": "2026-12-20",
       "lastPassAction": "updated"
     },
     "flutter-tracker": {
@@ -101,9 +101,9 @@
         "flutter",
         "dart"
       ],
-      "count": 194,
-      "previousCount": 192,
-      "updatedDate": "2026-12-13",
+      "count": 196,
+      "previousCount": 194,
+      "updatedDate": "2026-12-20",
       "lastPassAction": "updated"
     },
     "maui-xamarin-tracker": {
@@ -113,9 +113,9 @@
         "xamarin",
         "xamarin-forms"
       ],
-      "count": 63,
-      "previousCount": 62,
-      "updatedDate": "2026-12-13",
+      "count": 66,
+      "previousCount": 63,
+      "updatedDate": "2026-12-20",
       "lastPassAction": "updated"
     },
     "performance-and-native-aot": {
@@ -123,10 +123,10 @@
         "performance",
         "native-aot"
       ],
-      "count": 111,
+      "count": 112,
       "previousCount": 111,
-      "updatedDate": "2026-12-06",
-      "lastPassAction": "skipped (count unchanged, updatedDate 7 days old)"
+      "updatedDate": "2026-12-20",
+      "lastPassAction": "updated (date bump only; new posts did not displace read-first picks)"
     },
     "security-tracker": {
       "indexTags": [
@@ -136,16 +136,17 @@
         "authentication",
         "cryptography"
       ],
-      "count": 72,
-      "previousCount": 70,
-      "updatedDate": "2026-12-13",
-      "lastPassAction": "updated"
+      "count": 74,
+      "previousCount": 72,
+      "updatedDate": "2026-12-20",
+      "lastPassAction": "updated (date bump only; new posts did not displace read-first picks)"
     }
   },
   "newPillarCandidates": {
     "2026-11-15": "dotnet-8 (40 posts, 19 not in any pillar) left uncreated: .NET 8 reached end of support 2026-11-10, so the EoS post is linked from the .NET 10 and .NET 11 trackers instead.",
     "2026-11-22": "No new pillar: 100 English posts sit outside every pillar; the only 10+ cluster is dotnet-8 (19), still left uncreated per the 2026-11-15 decision. Next largest: windows-phone 8, wpf 7, aspire 7.",
     "2026-12-06": "No new pillar: 102 English posts sit outside every pillar; the only 10+ cluster is still dotnet-8 (19), left uncreated per the 2026-11-15 decision. Next largest: windows-phone 8, wpf 7, aspire 7.",
-    "2026-12-13": "No new pillar: 102 English posts sit outside every pillar; the only 10+ cluster is still dotnet-8 (19), left uncreated per the 2026-11-15 decision. Next largest: windows-phone 8, wpf 7, aspire 7."
+    "2026-12-13": "No new pillar: 102 English posts sit outside every pillar; the only 10+ cluster is still dotnet-8 (19), left uncreated per the 2026-11-15 decision. Next largest: windows-phone 8, wpf 7, aspire 7.",
+    "2026-12-20": "No new pillar: 102 English posts sit outside every pillar; the only 10+ cluster is still dotnet-8 (19), left uncreated per the 2026-11-15 decision. Next largest: windows-phone 8, wpf 7, aspire 7."
   }
 }

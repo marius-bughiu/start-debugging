@@ -3,7 +3,7 @@ title: "Async and concurrency in C#: a practical guide"
 description: "Async and concurrency in C# and .NET in one place: async void vs async Task, ConfigureAwait, cancellation, ValueTask, Channels, locking, and common failure modes."
 tagline: "Practical await, cancellation, and coordination decisions."
 pubDate: 2026-09-06
-updatedDate: 2026-12-06
+updatedDate: 2026-12-20
 indexTags:
   - "async"
   - "concurrency"

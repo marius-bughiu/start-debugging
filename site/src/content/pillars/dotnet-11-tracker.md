@@ -3,7 +3,7 @@ title: "The .NET 11 tracker"
 description: "Track the .NET 11 release candidate, support policy, runtime changes and upgrade checks, with links to integration testing, EF Core and request logging guides."
 tagline: "One bookmark for the whole .NET 11 cycle."
 pubDate: 2026-04-18
-updatedDate: 2026-12-13
+updatedDate: 2026-12-20
 indexTags:
   - ".net 11"
   - "dotnet 11"
@@ -21,9 +21,9 @@ RC1 introduced [reproducible container images](/2026/09/dotnet-11-rc-1-reproduci
 
 ## Plan and validate an upgrade
 
-Start with the [.NET 8 migration checklist](/2026/05/migrate-from-dotnet-8-to-dotnet-11-full-checklist/) or the [.NET Framework 4.8 migration guide](/2026/05/migrate-from-dotnet-framework-4-8-to-dotnet-11-in-2026/). For a multi-project solution, review [SDK selection](/2026/10/dotnetup-public-preview-installs-the-sdk-your-global-json-pins/) and [central package management](/2026/08/migrate-a-dotnet-solution-to-central-package-management-with-directory-packages-props/). If changing test runners, check [Microsoft.Testing.Platform configuration](/2026/09/migrate-from-vstest-to-microsoft-testing-platform-in-dotnet-11/), [exit code 5](/2026/10/fix-dotnet-test-exit-code-5-zero-tests-ran-microsoft-testing-platform/) and [VSTest fallback](/2026/10/fix-dotnet-test-falls-back-to-vstest-in-linux-ci-microsoft-testing-platform/).
+Start with the [.NET 8 migration checklist](/2026/05/migrate-from-dotnet-8-to-dotnet-11-full-checklist/) or the [.NET Framework 4.8 migration guide](/2026/05/migrate-from-dotnet-framework-4-8-to-dotnet-11-in-2026/). Drop [`ServicePointManager.SecurityProtocol`](/2026/12/migrate-servicepointmanager-securityprotocol-to-httpclient-tls-settings/) for per-handler TLS. For multi-project solutions, review [SDK selection](/2026/10/dotnetup-public-preview-installs-the-sdk-your-global-json-pins/) and [central package management](/2026/08/migrate-a-dotnet-solution-to-central-package-management-with-directory-packages-props/). If changing test runners, check [Microsoft.Testing.Platform configuration](/2026/09/migrate-from-vstest-to-microsoft-testing-platform-in-dotnet-11/), [exit code 5](/2026/10/fix-dotnet-test-exit-code-5-zero-tests-ran-microsoft-testing-platform/) and [VSTest fallback](/2026/10/fix-dotnet-test-falls-back-to-vstest-in-linux-ci-microsoft-testing-platform/).
 
-Use [WebApplicationFactory and Testcontainers](/2026/08/webapplicationfactory-vs-testcontainers-for-aspnetcore-integration-tests/) to decide which HTTP and database behavior an integration test must exercise. For a change to stored data, [enum-to-string conversion](/2026/08/how-to-store-an-enum-as-a-string-in-ef-core-11-with-a-value-converter/) shows why numeric strings and named values can produce different query results.
+[WebApplicationFactory vs Testcontainers](/2026/08/webapplicationfactory-vs-testcontainers-for-aspnetcore-integration-tests/) decides what an integration test exercises. For a change to stored data, [enum-to-string conversion](/2026/08/how-to-store-an-enum-as-a-string-in-ef-core-11-with-a-value-converter/) shows why numeric strings and named values can produce different query results.
 
 ## Browse by topic
 
