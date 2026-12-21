@@ -46,9 +46,5 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
-  },
-  {
-    "slug": "2026/12/how-to-run-flutter-web-with-disable-web-security-from-vs-code",
-    "text": "F5 in VS Code ignores your Flutter web CORS flag? Put --web-browser-flag in toolArgs. Or skip it: proxy via web_dev_config.yaml."
   }
 ]

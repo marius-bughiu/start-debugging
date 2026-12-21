@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/how-to-run-flutter-web-with-disable-web-security-from-vs-code",
-    "text": "Flutter web CORS errors only in VS Code's Run button? Add toolArgs: [\"--web-browser-flag=--disable-web-security\"] to launch.json, verified on Flutter 3.44.8. Gotcha: commas in a browser flag get split into two Chrome args. Better fixes: the web_dev_config.yaml proxy (Flutter 3.38+) or a dev-only CORS policy."
   }
 ]
