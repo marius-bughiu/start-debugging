@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/how-to-stop-a-corewcf-streamed-response-when-the-client-disconnects",
-    "text": "A CoreWCF streamed response keeps running after the client disconnects: Kestrel silently discards the writes, so the read loop never ends. Measured fix on CoreWCF 1.9.2 / .NET 11: watch HttpContext.RequestAborted and return 0 from Read. Throwing stops the CPU burn but left 200 of 200 requests stuck in flight."
   }
 ]
