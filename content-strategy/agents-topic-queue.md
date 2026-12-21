@@ -115,7 +115,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - How to run Codex Cloud tasks from CI with `codex exec --cloud` and parse the streamed JSON results → slug: 2026/12/how-to-run-codex-cloud-tasks-from-ci-with-codex-exec-cloud
 - How to manage Claude Managed Agents and Anthropic org settings as code with the `anthropics/anthropic` Terraform provider → slug: 2026/12/how-to-manage-claude-managed-agents-as-code-with-the-anthropic-terraform-provider
 - How to restrict GitHub Copilot to plugin-only customizations with `strictPluginOnlyCustomization` and `strictKnownMarketplaces` → slug: 2026/12/how-to-restrict-github-copilot-to-plugin-only-customizations
-- How to steer a running Cursor Cloud Agent from Slack, Teams or a GitHub PR comment with multiplayer agents and Team Followups
+- How to steer a running Cursor Cloud Agent from Slack, Teams or a GitHub PR comment with multiplayer agents and Team Followups → slug: 2026/12/how-to-steer-a-running-cursor-cloud-agent-from-slack-teams-or-a-pr-comment
 - How to sign in to an MCP server whose OAuth app allows only one redirect port with Claude Code `--callback-port`
 - How to stop oversized MCP tool results from flooding Claude Code's context with `anthropic/maxResultSizeChars`
 
