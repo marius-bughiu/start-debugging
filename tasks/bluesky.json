@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/what-are-the-buildhost-net472-and-buildhost-netcore-folders-in-dotnet-build-output",
+    "text": "BuildHost-* folders in your publish output? EF Core Design 10.0.0 and 10.0.1 leaked them. Go to 10.0.2+."
   }
 ]
