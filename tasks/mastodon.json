@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/fix-could-not-get-unknown-property-flutter-for-extension-android-in-a-flutter-plugin",
-    "text": "geolocator_android 4.6.2 says it supports Flutter 2.17, then breaks every build before 3.27. It is not alone: 11 of 36 popular Android plugins we checked let pub install a version that fails on Flutter 3.24. Here is the cause, and the last safe version of each."
   }
 ]
