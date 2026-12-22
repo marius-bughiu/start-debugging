@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/claude-code-mcp-oauth-fixed-callback-port",
-    "text": "MCP sign-in stuck on \"Waiting for authorization\" while the browser shows a redirect_uri error? Claude Code picks a new localhost port each time. Register http://localhost:8080/callback and add the server with --callback-port 8080. Gotcha: claude mcp add will not update an existing server, so remove it first."
   }
 ]
