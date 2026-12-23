@@ -117,7 +117,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - How to restrict GitHub Copilot to plugin-only customizations with `strictPluginOnlyCustomization` and `strictKnownMarketplaces` → slug: 2026/12/how-to-restrict-github-copilot-to-plugin-only-customizations
 - How to steer a running Cursor Cloud Agent from Slack, Teams or a GitHub PR comment with multiplayer agents and Team Followups → slug: 2026/12/how-to-steer-a-running-cursor-cloud-agent-from-slack-teams-or-a-pr-comment
 - How to sign in to an MCP server whose OAuth app allows only one redirect port with Claude Code `--callback-port` → slug: 2026/12/claude-code-mcp-oauth-fixed-callback-port
-- How to stop oversized MCP tool results from flooding Claude Code's context with `anthropic/maxResultSizeChars`
+- How to stop oversized MCP tool results from flooding Claude Code's context with `anthropic/maxResultSizeChars` → slug: 2026/12/how-to-stop-oversized-mcp-tool-results-with-maxresultsizechars
 
 ## Fix / error
 
