@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/why-is-my-csharp-counting-loop-5-times-slower-than-java",
+    "text": "C# loop 5x slower than Java? It's branch misprediction, not SIMD. count += x > 100 ? 1 : 0 took it from 220 ms to 26 ms."
   }
 ]

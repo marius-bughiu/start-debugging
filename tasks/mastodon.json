@@ -86,5 +86,9 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
+  },
+  {
+    "slug": "2026/12/why-is-my-csharp-counting-loop-5-times-slower-than-java",
+    "text": "Counting ints over 100 took .NET 11 220 ms and Java 48 ms. Not unrolling, not SIMD: HotSpot emits a conditional move, RyuJIT refuses to if-convert inside loops. Adding `x > 100 ? 1 : 0` drops C# to 26 ms, but the similar `x > 100 ? count + 1 : count` stays slow. JIT listings and JVM flag tests inside."
   }
 ]
