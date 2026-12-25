@@ -86,5 +86,9 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
+  },
+  {
+    "slug": "2026/12/why-xmlwriter-changes-n-to-r-n-in-csharp",
+    "text": "C# XmlWriter rewrites every line break in your text to Environment.NewLine, so \\n becomes \\r\\n on Windows. NewLineHandling.None stops it but loses line breaks in attributes; only Entitize round-trips everything. Gotcha: XmlSerializer picked up this behavior in .NET 6, and XmlDocument keeps the extra \\r."
   }
 ]
