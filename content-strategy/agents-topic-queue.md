@@ -167,7 +167,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - Fix: Claude Code aborts API requests after 5 minutes with slow or local models (`BUN_CONFIG_HTTP_IDLE_TIMEOUT`) → slug: 2026/12/fix-claude-code-aborts-requests-after-5-minutes-with-slow-or-local-models
 - Fix: Cursor CLI (`cursor-agent`) `MCP error -32000: Connection closed` for a stdio MCP server on Windows that works in the IDE → slug: 2026/12/fix-cursor-cli-mcp-error-32000-connection-closed-stdio-server-on-windows
 - Fix: `claude -p` refuses to continue another account's or API key's session after Claude Code 2.1.341 (`--allow-account-switch`) → slug: 2026/12/fix-claude-p-this-session-was-started-with-another-account-or-api-key
-- Fix: Claude Code stops at launch with a multi-value `--allowedTools` or `--tools` list after 2.1.333
+- Fix: Claude Code stops at launch with a multi-value `--allowedTools` or `--tools` list after 2.1.333 → slug: 2026/12/fix-claude-code-was-read-as-a-value-of-allowedtools-not-as-a-prompt
 - Fix: sandboxed `git clone` or `git init` fails with "Operation not permitted" in Claude Code on macOS (`sandbox.allowNewRepositories`)
 - Fix: Claude Code sandbox on Linux breaks after 2.1.346 starts preferring the system `bwrap` and `socat` (`sandbox.bwrapPath`, `sandbox.socatPath`)
 - Fix: requests to `claude-sonnet-4-5` fail after Anthropic retired it on 2026-11-30
