@@ -27,22 +27,27 @@ const label = (node) => node.value ?? node.alt ?? (node.children ?? []).map(labe
  * code, image sources and frontmatter excluded. Blank YAML to retain positions.
  */
 export function extractExternalLinks(markdown, source) {
-  const input = markdown.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, (header) => header.replace(/[^\r\n]/g, " "));
-  const tree = parser.parse(input);
-  const definitions = new Map();
-  visit(tree, (node) => {
-    if (node.type === "definition" && !definitions.has(identifier(node.identifier))) definitions.set(identifier(node.identifier), node);
-  });
   const links = [];
-  const hiddenHtmlTags = [];
-  function add(url, text, node, kind, definition) {
+  visitMarkdownLinks(markdown, (url, text, node, kind, definition) => {
     const network = requestUrl(url);
     if (!network) return;
     links.push({ url, requestUrl: network, text, source, kind,
       line: node.position?.start.line ?? null, column: node.position?.start.column ?? null,
       ...(definition ? { definitionLine: definition.position?.start.line ?? null } : {}),
     });
-  }
+  });
+  return links;
+}
+
+// Visit relative and absolute targets before applying a report's URL policy.
+export function visitMarkdownLinks(markdown, add) {
+  const input = markdown.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, (header) => header.replace(/[^\r\n]/g, " "));
+  const tree = parser.parse(input);
+  const definitions = new Map();
+  visit(tree, (node) => {
+    if (node.type === "definition" && !definitions.has(identifier(node.identifier))) definitions.set(identifier(node.identifier), node);
+  });
+  const hiddenHtmlTags = [];
   visit(tree, (node) => {
     // remark splits inline HTML into separate opening/closing nodes. Keep their
     // code context so an anchor inside <code> is excluded just like fenced code.
@@ -76,7 +81,6 @@ export function extractExternalLinks(markdown, source) {
       walk(parseFragment(node.value));
     }
   });
-  return links;
 }
 
 /** One request per URL, with every original occurrence retained. */

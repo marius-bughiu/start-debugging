@@ -6,8 +6,9 @@ interface Props {
   lang?: Locale;
   readingMinutes?: number;
   publishedDate?: Date;
+  updatedDate?: Date;
 }
-const { lang = "en", readingMinutes, publishedDate } = Astro.props;
+const { lang = "en", readingMinutes, publishedDate, updatedDate } = Astro.props;
 const baseUrl = import.meta.env.BASE_URL;
 const localeBase = lang === "en" ? baseUrl : `${baseUrl}${lang}/`;
 const processUrl = `${localeBase}about/#editorial-process`;
@@ -26,6 +27,12 @@ const processUrl = `${localeBase}about/#editorial-process`;
       <>
         <span class="byline-sep" aria-hidden="true">&middot;</span>
         <time datetime={publishedDate.toISOString()}>{publishedDate.toISOString().slice(0, 10)}</time>
+      </>
+    ) : null}
+    {updatedDate ? (
+      <>
+        <span class="byline-sep" aria-hidden="true">&middot;</span>
+        <span>{t("post.updated", lang)} <time datetime={updatedDate.toISOString()}>{updatedDate.toISOString().slice(0, 10)}</time></span>
       </>
     ) : null}
   </div>

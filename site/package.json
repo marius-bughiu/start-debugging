@@ -32,6 +32,7 @@
     "wp:migrate": "node scripts/wp-migrate.mjs",
     "seo:indexing-audit": "node scripts/gsc-indexing-audit.mjs",
     "seo:discovery-audit": "node scripts/gsc-indexing-audit.mjs --cohort=scripts/gsc-discovery-cohort.json --output-dir=../content-strategy/discovery-audit",
+    "seo:related-coverage": "node scripts/related-coverage.mjs",
     "seo:discovery-graph": "node scripts/discovery-graph.mjs"
   },
   "dependencies": {

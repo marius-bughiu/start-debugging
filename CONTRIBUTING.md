@@ -51,6 +51,8 @@ Keep the historical page counts in `LEGACY_TAG_PAGES` when normalizing source ta
 
 Related articles are selected using specific shared topics and title relevance. For editorial recommendations, add `relatedPosts` to a post's frontmatter as a list of canonical base slugs, for example `2026/04/dapper-nvarchar-implicit-conversion-kills-sql-server-indexes`. Use no leading slash, locale prefix, or trailing slash. Picks resolve to published articles in the reader's language; unavailable translations are skipped. List only articles that help the reader continue the topic.
 
+From `site/`, run `npm run seo:related-coverage` for English or, for example, `npm run seo:related-coverage -- es` for Spanish. The report reads local Markdown and lists published articles that receive no recommendations. The second list shows which of those also lack a link in the text of another article or guide in that language. Use these lists to review opportunities for relevant editorial picks. No site build is required.
+
 ## SEO validation and audits
 
 The production build validates the sitemap, canonical URLs, page metadata, and language alternatives before deployment. Keep redirect URLs outside the sitemap, and preserve reciprocal language links when changing translated routes.
