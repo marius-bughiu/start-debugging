@@ -46,9 +46,5 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
-  },
-  {
-    "slug": "2026/12/fix-claude-code-linux-sandbox-uses-system-bwrap-and-socat",
-    "text": "Claude Code 2.1.346+ on Linux ignores PATH order and runs your distro's bwrap. Pin yours in managed settings."
   }
 ]
