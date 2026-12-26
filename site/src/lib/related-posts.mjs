@@ -24,7 +24,7 @@ const STOP_WORDS = new Set((
 /** Canonical, locale-independent article IDs accepted in relatedPosts. */
 export const RELATED_POST_SLUG = /^\d{4}\/(?:0[1-9]|1[0-2])\/[a-z0-9][a-z0-9_-]*$/;
 
-/** @typedef {{slug: string, data: {title?: string, tags?: string[], lang?: string, draft?: boolean, pubDate?: Date | string, relatedPosts?: string[]}}} RelatedPost */
+/** @typedef {{slug: string, data: {title?: string, description?: string, tags?: string[], lang?: string, draft?: boolean, pubDate?: Date | string, relatedPosts?: string[]}}} RelatedPost */
 
 /** @param {RelatedPost} post */
 const language = (post) => post.data.lang ?? "en";
@@ -45,6 +45,24 @@ export function relatedTopicTags(source, candidate) {
   const wanted = new Set(canonicalTags(source.data.tags ?? []));
   return canonicalTags(candidate.data.tags ?? []).filter((tag) => wanted.has(tag))
     .sort((a, b) => Number(isSubjectTag(b)) - Number(isSubjectTag(a)));
+}
+
+// Only rule out a match when both articles have known, disjoint technologies.
+const TECHNOLOGIES = [
+  /^(flutter|dart)(-|$)/,
+  /^(dotnet|csharp|fsharp|aspnet|aspnetcore|ef-core|efcore|entity-framework|maui|blazor|xamarin|wpf|nuget|roslyn|msbuild|system-text-json|aspire|signalr|visual-studio)(-|$)/,
+  /^(claude|cursor|copilot|github-copilot|ai-agents|mcp|agent|openai|codex|anthropic|llm|gemini)(-|$)/,
+];
+
+/** @param {string[]} tags */
+const technologies = (tags) => TECHNOLOGIES.filter((pattern) => tags.some((tag) => pattern.test(tag)));
+
+/** Localized tie-breaker, deliberately separate from title/slug subject matching.
+ * @param {RelatedPost} post */
+function summaryWords(post) {
+  const text = `${post.data.title ?? ""} ${post.data.description ?? ""}`;
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return new Set(words.filter((word) => word.length >= 3 && /^\p{L}/u.test(word) && !STOP_WORDS.has(word)));
 }
 
 /** @param {RelatedPost} post @returns {Set<string>} */
@@ -81,7 +99,7 @@ function versions(post) {
  * Curated same-language articles first; then related subjects, not just shared
  * platforms. Rare subject tags carry most weight. Meaningful title/slug terms
  * rescue sparsely tagged older posts. Versions are a small preference and
- * publication date breaks ties only. No minimum number of results is filled.
+ * rare title/description words break ties before recency. No minimum is filled.
  *
  * @template {RelatedPost} T
  * @param {T} source
@@ -107,22 +125,25 @@ export function createRelatedPostRanker(posts) {
     const entries = new Map();
     const tagCounts = new Map();
     const termCounts = new Map();
+    const wordCounts = new Map();
     for (const post of posts) {
       const id = baseSlug(post);
       if (post.data.draft || language(post) !== locale || entries.has(id)) continue;
       const tags = canonicalTags(post.data.tags ?? []);
       const terms = subjectTerms(post);
-      entries.set(id, { post, tags, terms, versions: versions(post) });
+      const words = summaryWords(post);
+      entries.set(id, { post, tags, terms, versions: versions(post), technologies: technologies(tags), words });
+      for (const word of words) wordCounts.set(word, (wordCounts.get(word) ?? 0) + 1);
       for (const tag of tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
       for (const term of terms) termCounts.set(term, (termCounts.get(term) ?? 0) + 1);
     }
-    indexes.set(locale, { entries, tagCounts, termCounts });
+    indexes.set(locale, { entries, tagCounts, termCounts, wordCounts });
   }
   return (source, limit = 4) => {
     if (!Number.isInteger(limit) || limit <= 0) return [];
     const index = indexes.get(language(source));
     if (!index) return [];
-    const { entries, tagCounts, termCounts } = index;
+    const { entries, tagCounts, termCounts, wordCounts } = index;
     const sourceId = baseSlug(source);
     const selected = new Map();
     for (const slug of source.data.relatedPosts ?? []) {
@@ -132,27 +153,37 @@ export function createRelatedPostRanker(posts) {
       if (selected.size === limit) return [...selected.values()];
     }
     const sourceTags = new Set(canonicalTags(source.data.tags ?? []));
+    const sourceTech = technologies([...sourceTags]);
+    const sourceWords = summaryWords(source);
     const sourceTerms = subjectTerms(source);
     const sourceVersions = versions(source);
     const population = Math.max(entries.size, 50);
     const scored = [];
     for (const [id, candidate] of entries) {
       if (id === sourceId || selected.has(id)) continue;
+      if (sourceTech.length && candidate.technologies.length &&
+          !candidate.technologies.some((tech) => sourceTech.includes(tech))) continue;
       const shared = candidate.tags.filter((tag) => sourceTags.has(tag));
+      if (!shared.length) continue;
       const subjects = shared.filter(isSubjectTag);
       const matchingTerms = [...sourceTerms].filter((term) => candidate.terms.has(term));
       // A lone common word is not enough; a rare API or error name can be.
       const distinctive = matchingTerms.filter((term) => (termCounts.get(term) ?? 0) / population <= 0.05);
-      if (!subjects.length && !(shared.length && (distinctive.length || matchingTerms.length >= 2))) continue;
+      if (!subjects.length && !distinctive.length && matchingTerms.length < 2) continue;
       let score = subjects.reduce((sum, tag) => sum + 8 + Math.log2(1 + population / (tagCounts.get(tag) ?? 1)), 0);
       score += Math.min(matchingTerms.length, 4) * 2;
       for (const [family, majors] of sourceVersions) {
         const other = candidate.versions.get(family);
         if (other) score += [...majors].some((major) => other.has(major)) ? 1 : -1;
       }
-      scored.push({ id, post: candidate.post, score });
+      let overlap = 0;
+      for (const word of sourceWords) {
+        if (candidate.words.has(word)) overlap += Math.log(entries.size / wordCounts.get(word));
+      }
+      const closeness = overlap / Math.sqrt(candidate.words.size || 1);
+      scored.push({ id, post: candidate.post, score, closeness });
     }
-    scored.sort((a, b) => b.score - a.score ||
+    scored.sort((a, b) => b.score - a.score || b.closeness - a.closeness ||
       new Date(b.post.data.pubDate ?? 0).valueOf() - new Date(a.post.data.pubDate ?? 0).valueOf() ||
       a.post.slug.localeCompare(b.post.slug));
     for (const { id, post } of scored) {

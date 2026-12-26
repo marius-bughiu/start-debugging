@@ -10,9 +10,10 @@ interface Heading {
 interface Props {
   headings: Heading[];
   lang?: Locale;
+  collapsed?: boolean;
 }
 
-const { headings, lang = "en" } = Astro.props;
+const { headings, lang = "en", collapsed = false } = Astro.props;
 const labels: Record<Locale, string> = {
   en: "On this page",
   es: "En esta página",
@@ -35,7 +36,7 @@ for (const heading of headings) {
 
 {sections.length >= 3 ? (
   <nav class="article-toc" aria-label={labels[lang]} data-pagefind-ignore>
-    <details open>
+    <details open={!collapsed}>
       <summary>{labels[lang]}</summary>
       <ul>
         {sections.map(({ heading, children }) => (

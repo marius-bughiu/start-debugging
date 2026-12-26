@@ -72,7 +72,7 @@ export function entryFromFile(absFilePath, blogDir, pillarDir) {
   } else {
     urlPath = lang === "en" ? `/pillars/${base}/` : `/${lang}/pillars/${base}/`;
   }
-  return { urlPath, lang, kind, draft: !!data.draft, data };
+  return { urlPath, lang, kind, draft: !!data.draft, data, slug, markdown: raw };
 }
 
 // URL-path → lastmod ISO map, covering blog posts and pillar pages in every
