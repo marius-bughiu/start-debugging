@@ -86,5 +86,9 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
+  },
+  {
+    "slug": "2026/12/fix-swagger-ui-authorize-sends-no-authorization-header-on-dotnet-10",
+    "text": "Swagger UI on .NET 10 says you are logged in, but the locks are gone and every call returns 401. new OpenApiSecuritySchemeReference(\"Bearer\") compiles without the document argument, and the serializer then silently writes an empty {} requirement. A case mismatch in the scheme name does the same."
   }
 ]
