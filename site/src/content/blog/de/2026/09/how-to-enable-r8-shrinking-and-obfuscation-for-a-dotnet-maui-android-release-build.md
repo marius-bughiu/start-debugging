@@ -1,6 +1,6 @@
 ---
 title: "R8-Shrinking und Obfuskierung für einen .NET MAUI Android Release-Build aktivieren"
-description: "AndroidLinkTool auf r8 setzen, Trimming eingeschaltet lassen und eine ProguardConfiguration-Datei hinzufügen. Warum .NET 10 und .NET 11 RC 1 weiterhin nicht obfuskierten Java-Code ausliefern, wie die neue Eigenschaft AndroidR8ObfuscationMode das ändert und wie Sie prüfen, ob R8 tatsächlich gelaufen ist."
+description: "R8 für Android-Release-Builds in .NET MAUI aktivieren, AndroidR8ObfuscationMode unter .NET 10 und 11 vergleichen und Regeln und Metadaten prüfen."
 pubDate: 2026-09-13
 template: how-to
 tags:
@@ -16,134 +16,73 @@ translatedBy: "claude"
 translationDate: 2026-09-13
 ---
 
-**Kurze Antwort:** Fügen Sie `<AndroidLinkTool>r8</AndroidLinkTool>` in eine nur für Release geltende `PropertyGroup` in Ihrer MAUI-`.csproj` ein, lassen Sie das Trimming eingeschaltet (in Release ist es standardmäßig aktiv) und legen Sie eventuelle Keep-Regeln in einer `proguard.cfg`-Datei mit der Build-Aktion `ProguardConfiguration` ab. Damit werden R8-Shrinking und -Optimierung für die Java-Seite Ihrer App aktiviert. Obfuskiert wird mit den aktuell ausgelieferten SDKs dagegen **nichts**: .NET for Android 36.1.69 (.NET 10) und 37.0.0-rc.1.2257 (.NET 11 RC 1) fügen beide `-dontobfuscate` in die R8-Konfiguration ein. Echte Obfuskierung kommt mit der neuen Eigenschaft `AndroidR8ObfuscationMode`, die in .NET 11 nach RC 1 standardmäßig auf `private-members` steht und für das nächste .NET 10 Servicing-Release als optionaler Backport verfügbar ist.
+**Für Android-Release-Builds** setzen Sie `AndroidLinkTool` in der `.csproj` Ihrer MAUI-App auf `r8`. Unter .NET 10 mit dem Android-Pack [36.1.118](https://github.com/dotnet/android/releases/tag/36.1.118) setzen Sie für Optimierung und selektive Obfuskierung zusätzlich `AndroidR8ObfuscationMode` auf `private-members`. Unter .NET 11 mit [37.2.31](https://github.com/dotnet/android/releases/tag/37.2.31) ist das bereits der Standard. Lassen Sie das Trimming von verwaltetem Code bei beiden Packs aktiviert.
 
-Dieses letzte Detail ist wichtiger als früher. Google hat am 26. August 2026 angekündigt, dass App Bundles auf Google Play ab Februar 2027 eine Abdeckung von mindestens 25 % bei Optimierung, Shrinking und Obfuskierung ihres DEX-Codes benötigen (Android vitals warnt erst, wenn ein Bundle 10 MB DEX bei Apps bzw. 50 MB bei Spielen enthält). Eine MAUI-App zieht viel Java-Code aus AndroidX und den Google Play services mit, die DEX-Seite ist also nicht klein.
-
-Alles Folgende wurde im `dotnet/android`-Quellcode an den oben genannten Release-Tags nachverfolgt, sodass Sie jede Aussage selbst anhand der MSBuild-Targets überprüfen können.
+Der Modus allein aktiviert R8 nicht. Ein Projekt kann `private-members` anzeigen und trotzdem D8 verwenden. Prüfen Sie beide Eigenschaften für das Android-Ziel und anschließend die Ausgabe desselben Builds.
 
 ## Was R8 in einer MAUI-App anfasst und was nicht
 
 Ein MAUI-Android-Paket enthält zwei Arten von Code, die von unterschiedlichen Werkzeugen verkleinert werden:
 
 - **Verwalteter Code** (Ihr C#, MAUI, die BCL) wird von ILLink getrimmt, wenn `PublishTrimmed` auf `true` steht. R8 bekommt ihn nie zu sehen. C# zu obfuskieren ist ein separates Problem, das R8 nicht lösen kann.
-- **Java-Bytecode** (AndroidX, Material, Google Play services, Firebase, jede `.aar`, die Sie binden, sowie die Java Callable Wrappers, die der Build für jeden verwalteten Typ erzeugt, der von einem Java-Typ erbt) wird zu `classes.dex` umgewandelt. Standardmäßig erledigt das der D8-Compiler ohne Shrinking. Mit `AndroidLinkTool=r8` dext und verkleinert R8 in einem einzigen Durchgang.
-
-Die Prozentwerte von Google Play werden auf dem DEX gemessen, also genau auf der R8-Hälfte. Wenn also von "R8 in MAUI aktivieren" die Rede ist, geht es darum, diese Java-Hälfte kleiner und irgendwann auch umbenannt zu machen.
-
-Schon das Shrinking allein lohnt sich. In [dotnet/android #12535](https://github.com/dotnet/android/issues/12535) hat ein Entwickler eine .NET 10-App auf 36.1.69 gemessen: 20,18 MB unkomprimiertes DEX mit D8 und 11,43 MB mit R8 und den Standardregeln des SDK. Das ist fast die Hälfte des Java-Codes weg, ohne eine einzige von Hand geschriebene Keep-Regel.
+- **Java- und Kotlin-Bytecode** aus Bibliotheken und generierten Java-Wrappern landet in `classes*.dex`. Bei einem typischen MAUI-Build erzeugt D8 die DEX-Dateien ohne Shrinking. R8 kann ungenutzten Code entfernen, den übrigen Code optimieren und Member umbenennen, soweit die Regeln es zulassen.
 
 ## Die minimale Projektänderung
 
-Das ist die gesamte Konfiguration für eine MAUI-App, die auf .NET 10 und .NET 11 abzielt:
+Unter **.NET 10** mit .NET für Android 36.1.118 ist `disabled` voreingestellt. Fügen Sie diese Gruppe in das vorhandene `Project`-Element ein. Steht `AndroidLinkTool` dort schon auf `r8`, ergänzen Sie nur den Modus.
 
 ```xml
-<!-- MyApp.csproj, .NET 10 (Microsoft.Android.Sdk 36.1.x) and .NET 11 RC 1 (37.0.0-rc.1) -->
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFrameworks>net11.0-android;net11.0-ios</TargetFrameworks>
-    <OutputType>Exe</OutputType>
-    <UseMaui>true</UseMaui>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(Configuration)' == 'Release' And $(TargetFramework.Contains('-android'))">
-    <AndroidLinkTool>r8</AndroidLinkTool>
-    <!-- Default in Release already. Written out because R8 without trimming strips Java types your C# still uses. -->
-    <PublishTrimmed>true</PublishTrimmed>
-  </PropertyGroup>
-
-  <ItemGroup Condition="$(TargetFramework.Contains('-android'))">
-    <ProguardConfiguration Include="Platforms/Android/proguard.cfg" />
-  </ItemGroup>
-</Project>
+<PropertyGroup Condition="'$(Configuration)' == 'Release' And
+    $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+  <AndroidLinkTool>r8</AndroidLinkTool>
+  <AndroidR8ObfuscationMode>private-members</AndroidR8ObfuscationMode>
+</PropertyGroup>
 ```
 
-Anschließend wie gewohnt veröffentlichen:
+Unter **.NET 11** mit .NET für Android 37.2.31 genügt die folgende Gruppe. Entfernen Sie etwaige Vorgaben von `disabled` im Projekt oder in der Build-Pipeline, um den Standard `private-members` zu verwenden.
 
-```bash
-dotnet publish -f net11.0-android -c Release
+```xml
+<PropertyGroup Condition="'$(Configuration)' == 'Release' And
+    $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+  <AndroidLinkTool>r8</AndroidLinkTool>
+</PropertyGroup>
 ```
-
-Die `proguard.cfg` kann leer beginnen. Regeln fügen Sie nur hinzu, wenn R8 etwas entfernt, das per Reflection erreicht wird. Das wird weiter unten behandelt.
 
 ## Was das SDK tut, wenn Sie AndroidLinkTool setzen
 
-`AndroidLinkTool` ist der einzige Schalter, den Sie brauchen, weil `Xamarin.Android.Common.targets` den Rest daraus ableitet. Zusammengefasst aus den .NET 10- und .NET 11-Targets:
+Bei beiden Packs setzt `Xamarin.Android.Common.targets` die Eigenschaft `AndroidEnableProguard`, wenn Sie R8 auswählen. Lassen Sie `EnableProguard` ungesetzt. `Xamarin.Android.D8.targets` kann R8 auch allein für Multidex aufrufen. Prüfen Sie deshalb `EnableShrinking` im Task. Auch bei ausgewähltem R8 kann `AndroidDexTool` den Wert `d8` haben.
 
-```xml
-<!-- Xamarin.Android.Common.targets (dotnet/android 36.1.69 and 37.0.0-rc.1.2257), condensed -->
-<AndroidDexTool   Condition=" '$(AndroidLinkTool)' == 'r8' ">d8</AndroidDexTool>
-<AndroidLinkTool  Condition=" '$(AndroidLinkTool)' == 'proguard' And '$(AndroidEnableDesugar)' == 'True' ">r8</AndroidLinkTool>
-<AndroidEnableProguard Condition=" '$(AndroidLinkTool)' != '' ">True</AndroidEnableProguard>
-<AndroidCreateProguardMappingFile Condition="'$(AndroidCreateProguardMappingFile)' == '' And '$(AndroidLinkTool)' == 'r8'">True</AndroidCreateProguardMappingFile>
-<AndroidProguardMappingFile Condition=" '$(AndroidLinkTool)' == 'r8' And '$(AndroidCreateProguardMappingFile)' == 'True' ">$(OutputPath)mapping.txt</AndroidProguardMappingFile>
-```
+Mit R8 steht `AndroidCreateProguardMappingFile` standardmäßig auf `True`. Der Build schreibt `mapping.txt` nach `$(OutputPath)`. Bewahren Sie die passende Datei auf, um Java-Stacktraces zu entschlüsseln. Die Datei allein belegt keine Umbenennung.
 
-Daraus ergeben sich einige Konsequenzen:
+## Wie das Trimming von verwaltetem Code Java-Bindings schützt
 
-- `AndroidLinkTool=proguard` wird stillschweigend auf `r8` umgestellt, weil Desugaring mit D8 standardmäßig aktiv ist. Das eigenständige ProGuard-Werkzeug wird vom modernen .NET for Android nicht verwendet.
-- Das alte `AndroidEnableProguard=true` / `EnableProguard=true` aus der Xamarin-Zeit funktioniert weiterhin, erzeugt aber die Warnung XA1028 (oder XA1027) und setzt das Link-Werkzeug standardmäßig auf `proguard`, das dann zu `r8` wird. Setzen Sie `AndroidLinkTool` direkt und ersparen Sie sich die Warnung.
-- Standardmäßig wird eine `mapping.txt` in `$(OutputPath)` erzeugt (zum Beispiel `bin/Release/net11.0-android/mapping.txt`), und `dotnet publish` kopiert sie in den Publish-Ordner. Wenn Sie ein `.aab` erstellen, wird die Mapping-Datei zusätzlich als `com.android.tools.build.obfuscation/proguard.map` in die Bundle-Metadaten eingebettet, sodass die Play Console sie ohne manuellen Upload übernimmt. Bei einer per Sideloading installierten `.apk` laden Sie sie selbst hoch.
+Für Android-Release-Builds gelten üblicherweise `PublishTrimmed=true` und `TrimMode=partial`. In 36.1.118 erzeugt ein ILLink-Schritt die Datei `proguard_project_references.cfg`. In 37.2.31 leitet der CoreCLR-Build diese Regeln aus den vom Linker verarbeiteten Assemblys ab. Sie schützen Java-Code, den verwaltete Bindings aufrufen.
 
-## Warum R8 eingeschaltetes Trimming braucht
-
-R8 kann nicht selbst herausfinden, welche Java-Typen Ihr C# noch verwendet. Diese Liste kommt vom .NET-Trimmer: Nachdem ILLink gelaufen ist, schreibt ein eigener Schritt `proguard_project_references.cfg` mit einer Keep-Regel für jeden Java-Typ, an den ein verbliebener verwalteter Typ gebunden ist. Das Target, das diese Datei erzeugt, ist an das Trimming geknüpft:
-
-```xml
-<!-- Microsoft.Android.Sdk.TypeMap.LlvmIr.targets, 37.0.0-rc.1.2257 -->
-<Target Name="_GenerateProguardConfiguration"
-    AfterTargets="_PrepareLinkedAssembliesForProguard"
-    Condition=" '$(PublishTrimmed)' == 'true' and '$(_ProguardProjectConfiguration)' != '' "
-```
-
-Die Entscheidung, R8 auszuführen, prüft das Trimming allerdings nicht. `Xamarin.Android.D8.targets` braucht nur die gesetzte Pfad-Eigenschaft, und `_ResolveAssemblies` setzt sie bei jedem Build, in dem `AndroidLinkTool` nicht leer ist:
-
-```xml
-<!-- Xamarin.Android.D8.targets, same in 36.1.69 and 37.0.0-rc.1.2257 -->
-<_UseR8 Condition=" ('$(AndroidLinkTool)' == 'r8' And '$(_ProguardProjectConfiguration)' != '') Or '$(AndroidEnableMultiDex)' == 'True' ">True</_UseR8>
-```
-
-Mit `PublishTrimmed=false` (oder `AndroidLinkMode=None` in Release, einem verbreiteten Workaround für Reflection-Probleme) läuft R8 also trotzdem, aber ohne die Datei, die Ihre Bindings schützt. Der Build protokolliert nur XA4304 ("ProGuard configuration file '...proguard_project_references.cfg' was not found"), und die App stürzt dann mit `java.lang.ClassNotFoundException` ab, sobald sie zum ersten Mal einen Java-Typ anfasst, den R8 entfernt hat. Genau dieser Ablauf ist [dotnet/android #6612](https://github.com/dotnet/android/issues/6612), wo die Maintainer bestätigt haben, dass R8 auf einen aktivierten .NET-Linker angewiesen ist.
-
-Deshalb ist auch die Release-Bedingung in der Projektdatei nicht kosmetisch. Debug-Builds trimmen nicht, sodass ein bedingungsloses `AndroidLinkTool=r8` auch im Debug-Build R8 ohne die Referenzdatei ausführt, und mit aktiviertem Fast Deployment erhalten Sie zusätzlich XA0119: "Using fast deployment and a code shrinker at the same time is not recommended".
+Mit `PublishTrimmed=false` kann R8 bei diesen Packs trotz fehlender Regeln laufen. Meldet XA4304 eine fehlende Referenzdatei, aktivieren Sie das Trimming wieder. Sonst droht zur Laufzeit eine `ClassNotFoundException`. [Microsofts MAUI-Leitfaden](https://learn.microsoft.com/en-us/dotnet/maui/android/deployment/google-play-requirements?view=net-maui-10.0) empfiehlt aktuelle Wartungsupdates. [36.1.135](https://github.com/dotnet/android/releases/tag/36.1.135) korrigiert unter .NET 10 die Behandlung gebundener Java-Felder. Wenn Sie die Regeln unter .NET 11 ohne Trimming erzeugen müssen, verwenden Sie [37.2.65](https://github.com/dotnet/android/releases/tag/37.2.65) oder neuer.
 
 ## Welche Konfigurationsdateien R8 tatsächlich erhält
 
-Wenn R8 läuft, stellt das SDK die `--pg-conf`-Eingaben in dieser Reihenfolge zusammen (`_ProguardConfiguration`-Items in `Xamarin.Android.Common.targets`):
+Lassen Sie `$(ProguardConfigFiles)` leer. Ein Wert **ersetzt** die Standardliste in `_CalculateProguardConfigurationFiles`. Weitere Regeln fügen Sie mit `@(ProguardConfiguration)` hinzu.
 
-1. `$(ProguardConfigFiles)`, falls Sie diese Eigenschaft setzen.
-2. Die `proguard-android.txt` des Android SDK (nicht optimierende Basis). Auf neueren SDKs mit `AndroidR8ObfuscationMode=private-members` wird daraus `proguard-android-optimize.txt`.
-3. `obj/.../proguard/proguard_xamarin.cfg`: Keep-Regeln der Laufzeit für `mono.android.**`, `net.dot.jni.**` und Verwandte. Auf den ausgelieferten SDKs beginnt diese Datei mit `-dontobfuscate`.
-4. `proguard_project_references.cfg`: Keep-Regeln für jeden Java-Typ, an den ein verbliebener verwalteter Typ gebunden ist, erzeugt nach ILLink.
-5. `proguard_project_primary.cfg`: eine `-keep class X { *; }`-Regel pro Java Callable Wrapper aus der ACW-Map, sodass jede `Activity`, jeder `Service` und jede benutzerdefinierte `View`, die Ihr C# definiert, erhalten bleibt.
-6. Ihre `@(ProguardConfiguration)`-Items.
-7. Consumer-Regeln (`proguard.txt`), die aus referenzierten `.aar`-Dateien extrahiert werden.
+- Das Pack wählt die Basiskonfiguration aus der folgenden Tabelle. `proguard_xamarin.cfg` enthält Laufzeit- und Namensregeln, `proguard_project_references.cfg` schützt Bindings und `proguard_project_primary.cfg` die Java-Wrapper.
+- Prüfen Sie die tatsächlichen `--pg-conf`-Eingaben auf App-Regeln und mitgelieferte Bibliotheksregeln. In der zusammengeführten Konfiguration deaktiviert `-dontobfuscate` die Umbenennung und `-dontoptimize` die Optimierung für die gesamte App.
 
-Die Punkte 4 und 5 sind der Grund, warum eine MAUI-App für ihre eigenen Typen selten handgeschriebene Keep-Regeln braucht: Der Build weiß bereits, welche Java-Klassen die verwaltete Seite erreichen kann. Was er nicht wissen kann, ist, was Java-Code per Reflection erreicht.
+## Warum ältere Packs Java-Namen beibehielten
 
-## Warum Sie heute Shrinking, aber keine Obfuskierung bekommen
+Am 13. September 2026 behandelte dieser Artikel 36.1.69 (.NET 10) und 37.0.0-rc.1.2257 (.NET 11 RC 1). Beide Packs fügten `-dontobfuscate` in `proguard_xamarin.cfg` ein und boten keine Modusauswahl. Verwenden Sie ein unterstütztes Pack. Änderungen am installierten SDK oder das Entfernen generierter Keep-Regeln können JNI-Zugriffe verhindern.
 
-ProGuard-Optionen sind global. Wenn irgendeine Konfigurationsdatei `-dontobfuscate` enthält, ist die Obfuskierung für den gesamten R8-Lauf ausgeschaltet, und es gibt kein Gegenstück, das Sie in Ihrer eigenen `proguard.cfg` hinzufügen könnten, um sie wieder einzuschalten. Da `proguard_xamarin.cfg` in 36.1.69 und 37.0.0-rc.1.2257 diese Zeile enthält, verkleinert und optimiert ein MAUI-Build mit aktiviertem R8 auf beiden SDKs, lässt aber jeden Java-Namen unverändert. Die geschriebene `mapping.txt` verzeichnet zwar entfernte Member und geänderte Zeilennummern, zeigt aber keine Umbenennungen.
+## Wie AndroidR8ObfuscationMode das Verhalten von R8 steuert
 
-Die Messungen in #12535 passen dazu: 34 von 15.235 Klassen in der `mapping.txt` einer App umbenannt (0,2 %), und für eine andere meldete die Play Console 1 % Obfuskierung. Das Setzen von `AndroidCreateProguardMappingFile=true`, das manche Antworten vorschlagen, ändert daran nichts; es steuert nur, ob die Mapping-Datei geschrieben wird.
+Beide Modi entfernen ungenutzten Java-Code. `disabled` schaltet die Obfuskierung aus und verwendet eine Basiskonfiguration mit `-dontoptimize`. `private-members` aktiviert die Optimierung. Bei `AndroidLinkTool=r8` führt ein ungültiger Modus zu XA1050.
 
-Das pauschale `-dontobfuscate` war die sichere Wahl. JNI bindet verwaltete Peers über den Namen an Java-Klassen, daher würde das Umbenennen eines Java Callable Wrappers oder einer gebundenen AndroidX-Methode `JNIEnv`-Lookups zur Laufzeit brechen. Im selben Thread zeigte sich, dass es auch nicht reicht, die Zeile von Hand zu entfernen: Die erzeugten Keep-Regeln schützten keine Felder, die Bindings per Namen über JNI lesen, sodass Apps beim Start abstürzten. Warten Sie auf den unterstützten Schalter unten, statt die Konfiguration des SDK zu patchen.
-
-## Echte Obfuskierung mit AndroidR8ObfuscationMode einschalten
-
-[dotnet/android #12668](https://github.com/dotnet/android/pull/12668), am 10. September 2026 gemergt, ersetzt die pauschale Regel durch eine selektive und fügt eine öffentliche Eigenschaft hinzu:
-
-| `AndroidR8ObfuscationMode` | Obfuskierung | Optimierungsbasis | Standard |
+| Modus | Obfuskierung | Optimierungsbasis | Standard |
 |---|---|---|---|
-| `disabled` | keine, alle Java-Namen bleiben erhalten | `proguard-android.txt` | .NET 10 Servicing |
-| `private-members` | private und paketprivate Member werden umbenannt | `proguard-android-optimize.txt` | .NET 11 nach RC 1 |
-
-Am selben Tag wurde sie mit [#12752](https://github.com/dotnet/android/pull/12752) nach `release/10.0.1xx` zurückportiert, mit `disabled` als Standard, damit ein Servicing-Update bestehende Apps nicht verändert. Noch kein veröffentlichter Tag enthält sie (36.1.69 ist älter, und `release/11.0.1xx-rc1` wurde vor dem Merge abgezweigt), rechnen Sie also mit ihr in .NET 11 RC 2 und im nächsten .NET 10 Servicing-Update.
+| `disabled` | keine, alle Java-Namen bleiben erhalten | `proguard-android.txt` | .NET 10 (36.1.118) |
+| `private-members` | private und paketprivate Member können umbenannt werden | `proguard-android-optimize.txt` | .NET 11 (37.2.31) |
 
 Im Modus `private-members` schreibt der R8-Task anstelle von `-dontobfuscate` diese Regeln:
 
 ```proguard
-# Generated by the R8 task in dotnet/android main (post .NET 11 RC 1)
 -keep,allowshrinking,allowoptimization class **
 -keepclassmembers,allowshrinking,allowoptimization class ** {
    public protected *;
@@ -154,71 +93,61 @@ Im Modus `private-members` schreibt der R8-Task anstelle von `-dontobfuscate` di
 -keep,allowshrinking class * implements **
 ```
 
-Das bedeutet: Jede Klasse behält ihren Namen, jeder public und protected Member behält seinen Namen, und alles, was private oder paketprivat ist, darf umbenannt werden. Ungenutzter Code kann weiterhin entfernt werden. Die Interface-Regeln gibt es, weil die Auswahl verwalteter Proxys `Class.getInterfaces()` aufruft, was R8 nicht sehen kann; ohne sie könnte das Zusammenführen von Klassen eine Interface-Beziehung verwerfen und dem verwalteten Code den falschen Proxy liefern.
-
-Um sich unter .NET 10 nach Erscheinen des Servicing-Release dafür zu entscheiden oder sich unter .NET 11 dagegen zu entscheiden:
-
-```xml
-<!-- .NET 10 servicing (opt in) or .NET 11 (opt out with "disabled") -->
-<PropertyGroup Condition="'$(Configuration)' == 'Release' And $(TargetFramework.Contains('-android'))">
-  <AndroidLinkTool>r8</AndroidLinkTool>
-  <AndroidR8ObfuscationMode>private-members</AndroidR8ObfuscationMode>
-</PropertyGroup>
-```
-
-Jeder andere Wert lässt den Build mit XA1050 fehlschlagen: "The 'AndroidR8ObfuscationMode' MSBuild property has an invalid value". Der PR entfernt außerdem die undokumentierten Schalter `_AndroidR8DontObfuscate` und `_AndroidR8DontOptimize`, streichen Sie sie also aus Ihrem Projekt, falls Sie sie aus einem Issue-Thread übernommen haben.
-
-Halten Sie Ihre Erwartungen realistisch. Der PR berichtet, dass Google Play eine `dotnet new maui -sc`-Vorlage mit 62 % Optimierung, 65 % Shrinking und 28 % Obfuskierung gemessen hat. Das überspringt die 25-%-Hürde, aber Obfuskierung ist der knappe Wert, weil für JNI sichtbare Namen nicht umbenannt werden können. Betrachten Sie `private-members` als "ausreichend für die Play-Anforderung", nicht als Schutz Ihrer C#-Logik.
+Für JNI bleiben die Namen von Klassen, Interfaces sowie öffentlichen und geschützten Membern erhalten. Andere Keep-Regeln können die Umbenennung weiter einschränken. Behalten Sie die generierten Regeln bei.
 
 ## Keep-Regeln schreiben, die wirklich zählen
 
-R8 entfernt nur Java-Code, bei dem es beweisen kann, dass er unerreichbar ist. Regeln brauchen Sie für Code, der auf Wegen erreicht wird, die R8 nicht sehen kann:
+Mit aktivierten Android-Standardelementen binden beide Packs `proguard.cfg` automatisch ein. Prüfen Sie vor einer [zusätzlichen Keep-Regel](https://developer.android.com/topic/performance/app-optimization/keep-rules-best-practices) die Regeln der Bibliothek. Für eine separate Datei nur in Android-Release-Builds legen Sie `Platforms/Android/r8-custom.cfg` an und fügen dieses Element hinzu.
+
+```xml
+<ItemGroup Condition="'$(Configuration)' == 'Release' And
+    $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+  <ProguardConfiguration Include="Platforms/Android/r8-custom.cfg" />
+</ItemGroup>
+```
+
+Wenn Sie etwa `com.example.Probe` per Reflection laden und den öffentlichen parameterlosen Konstruktor aufrufen, schützen Sie gezielt die Klasse und diesen Konstruktor.
 
 ```proguard
-# Platforms/Android/proguard.cfg  (.NET 10 / .NET 11, R8 via AndroidLinkTool=r8)
-
-# A Java SDK that loads its own classes with Class.forName and ships no consumer rules
--keep class com.example.vendorsdk.** { *; }
-
-# Classes you look up by string from C#, e.g. Java.Lang.Class.ForName("com.example.Probe")
--keep class com.example.Probe { *; }
-
-# JSON models serialized by a Java library (Gson, Moshi) that uses reflection
--keepattributes Signature,*Annotation*
--keep class com.example.api.models.** { <fields>; }
-
-# Silence a known-harmless missing optional class instead of ignoring all warnings
--dontwarn androidx.window.extensions.**
+-keep class com.example.Probe {
+    public <init>();
+}
 ```
 
 Zwei Diagnoseregeln lohnen sich vorübergehend, während Sie das abstimmen, denn Ihre eigene `ProguardConfiguration`-Datei gilt als Anwendungskonfiguration und darf globale Optionen verwenden:
 
 ```proguard
-# Temporary: dump what R8 removed and the fully merged configuration
 -printusage r8-usage.txt
 -printconfiguration r8-merged.txt
 ```
 
-R8 löst diese relativen Pfade gegen den Ordner der Konfigurationsdatei auf, sodass beide neben `proguard.cfg` landen. Durchsuchen Sie `r8-merged.txt` nach `-dontobfuscate`, um zu bestätigen, welches Obfuskierungsverhalten Ihr SDK angewendet hat, und durchsuchen Sie `r8-usage.txt` nach einem Klassennamen, um nachzuweisen, dass R8 ihn entfernt hat, bevor Sie eine Regel dafür schreiben. Entfernen Sie beide Zeilen vor dem Commit, weil sie jeden Release-Build verlängern.
+Suchen Sie in `r8-merged.txt` nach zu weit gefassten Keep-Regeln und globalen Optionen und in `r8-usage.txt` nach entferntem Code. Entfernen Sie die Diagnosezeilen anschließend wieder.
 
 ## Stolperfallen aus der Praxis
 
-- **Warnungen zu fehlenden Klassen sind standardmäßig ausgeblendet.** `AndroidR8IgnoreWarnings` steht standardmäßig auf `True`, was `-ignorewarnings` hinzufügt und (seit .NET 8) `--map-diagnostics warning info` übergibt, sodass die "Missing class"-Meldungen von R8 als Info-Zeilen in einem detaillierten Build-Log erscheinen. Deshalb lassen Issues wie [dotnet/maui #10901](https://github.com/dotnet/maui/issues/10901) (`androidx.window.extensions.WindowExtensions`) den Build meist nicht fehlschlagen. Der Wert `False` ist strenger und kann eine fehlende Klasse in einen Build-Fehler verwandeln. Beheben Sie das mit einem gezielten `-dontwarn`, nicht indem Sie den globalen Schalter zurückstellen.
-- **Ein falsch geschriebener Pfad ist nur eine Warnung.** Wenn der `ProguardConfiguration`-Pfad nicht existiert, erhalten Sie XA4304 ("ProGuard configuration file '...' was not found"), und R8 läuft ohne Ihre Regeln. Behandeln Sie XA4304 in der CI mit `<WarningsAsErrors>XA4304</WarningsAsErrors>` als Fehler.
-- **`EnableR8` und `AndroidLinkMode=r8` bewirken nichts.** Keines von beiden existiert als R8-Schalter. MSBuild akzeptiert unbekannte Eigenschaften stillschweigend, und `AndroidLinkMode` steuert nur den verwalteten Trimmer (`None`, `SdkOnly`, `Full`). Nur `AndroidLinkTool=r8` schaltet R8 ein.
-- **Bibliotheksregeln mit globalen Optionen werden übersprungen.** Ab .NET 11 Preview 7 wird eine `proguard.txt` innerhalb einer `.aar`, die `-dontobfuscate`, `-dontoptimize`, `-printmapping` oder Ähnliches enthält, mit XA4322 verworfen. Das ist dieselbe Einschränkung, die AGP 9 eingeführt hat. Wenn eine Bibliothek eines Anbieters nach dem Upgrade plötzlich abstürzt, suchen Sie im Build-Log nach XA4322 und kopieren Sie deren Keep-Regeln (ohne die globale Option) in Ihre eigene `proguard.cfg`.
-- **Die MS-Learn-Seite zu den Build-Items ist veraltet.** Dort steht, dass `ProguardConfiguration`-Dateien ignoriert werden, sofern `EnableProguard` nicht `True` ist. Mit `AndroidLinkTool=r8` wird `AndroidEnableProguard` für Sie auf `True` gezwungen, die Items werden also verwendet.
-- **Obfuskierte Stack Traces brauchen die Mapping-Datei.** Sobald `private-members` aktiv ist, lesen sich private Java-Frames in einem Absturzbericht wie `a.b.c`. Bewahren Sie die `mapping.txt` jedes ausgelieferten Release-Builds auf (das `.aab` bringt sie zu Play, Absturzreporter wie Firebase Crashlytics brauchen einen separaten Upload).
+- `AndroidR8IgnoreWarnings` steht standardmäßig auf `True`. Suchen Sie in der ausführlichen Ausgabe nach fehlenden Klassen und klären Sie fehlende Abhängigkeiten, bevor Sie einzelne Warnungen unterdrücken.
+- Weder `EnableR8` noch `AndroidLinkMode=r8` wählt R8 aus. `AndroidLinkMode` steuert den Linker für verwalteten Code. Prüfen Sie bei XA4304 auch die Schreibweise des Pfads zu `ProguardConfiguration`, einschließlich Groß- und Kleinschreibung.
+- Unter .NET 11 bedeutet [XA4322](https://learn.microsoft.com/en-us/dotnet/android/messages/xa4322), dass eine globale Option zum Ausschluss der gesamten `proguard.txt` einer Bibliothek geführt hat. Aktualisieren Sie die Bibliothek oder übernehmen Sie die nötigen Keep-Regeln ohne die globale Option in die App.
 - **R8 kostet Build-Zeit.** Rechnen Sie mit spürbar längeren Release-Builds, da R8 eine Gesamtprogrammanalyse über den gesamten Bytecode von AndroidX und Play services durchführt. Beschränken Sie es auf Release.
 
 ## Prüfen, ob R8 wirklich gelaufen ist
 
-Verlassen Sie sich nicht allein auf die Eigenschaft, sondern bestätigen Sie es anhand der Build-Ausgabe:
+Fragen Sie das App-Projekt mit dem tatsächlichen Zielframework ab (für .NET 10 mit `net10.0-android`). `NETCoreSdkVersion` bezeichnet das .NET SDK und `AndroidNETSdkVersion` das Android-Pack.
 
-1. Kompilieren Sie mit einem Binary Log: `dotnet publish -f net11.0-android -c Release -bl`. Öffnen Sie `msbuild.binlog` im MSBuild Structured Log Viewer und suchen Sie unter `_CompileToDalvik` nach dem Task `R8`. Finden Sie nur `D8`, hat die Eigenschaft den Android-Build nie erreicht, meist weil ihre Bedingung nicht zu Ihrem `TargetFramework` passt. Wenn R8 gelaufen ist, das Log aber XA4304 für `proguard_project_references.cfg` enthält, ist das Trimming aus, und die App wird zur Laufzeit abstürzen.
-2. Prüfen Sie, ob `bin/Release/net11.0-android/mapping.txt` existiert und einen aktuellen Zeitstempel hat.
-3. Öffnen Sie `obj/Release/net11.0-android/android-arm64/proguard/proguard_xamarin.cfg` (der genaue RID-Ordner hängt von Ihren `RuntimeIdentifiers` ab). Auf 36.1.69 oder 37.0.0-rc.1.2257 beginnt sie mit `-dontobfuscate`. Auf einem SDK mit `AndroidR8ObfuscationMode=private-members` beginnt sie stattdessen mit dem Block `-keep,allowshrinking,allowoptimization class **`.
-4. Laden Sie das `.aab` in einen internen Test-Track hoch und lesen Sie die Prozentwerte für Optimierung, Shrinking und Obfuskierung im App-Bundle-Explorer der Play Console ab. Das ist der Wert, den Google durchsetzt, also der, auf den Sie achten sollten. Play liest die Prozentwerte aus einer `r8.json`-Build-Metadatendatei, wenn das Bundle eine enthält, und schätzt sie andernfalls anhand der `mapping.txt`. Das SDK beginnt mit [dotnet/android #12646](https://github.com/dotnet/android/pull/12646), `r8.json` zu paketieren. Diese Änderung ist in `release/10.0.1xx` und `main`, aber nicht in 37.0.0-rc.1.2257 enthalten.
+```bash
+dotnet msbuild MyApp.csproj -p:TargetFramework=net11.0-android -p:Configuration=Release \
+  -getProperty:NETCoreSdkVersion,AndroidNETSdkVersion,PublishTrimmed,TrimMode \
+  -getProperty:AndroidLinkTool,AndroidR8ObfuscationMode
+```
+
+1. Mit den obigen Beispielen sollten die letzten vier Werte `true`, `partial`, `r8` und `private-members` lauten. Prüfen Sie bei `disabled` die Projektimporte und die Befehlszeilenoptionen.
+2. Suchen Sie im Binärprotokoll (`-bl`) eines neuen Release-Builds unter `_CompileToDalvik` nach dem Task `R8`. Prüfen Sie `EnableShrinking=True`, `ObfuscationMode=private-members` und `proguard-android-optimize.txt`. Lief nur `D8`, prüfen Sie die Bedingung und das Zielframework.
+3. Vergleichen Sie unter `obj/Release` für dasselbe Framework und dieselbe Laufzeit `proguard/proguard_xamarin.cfg` mit dem obigen Block und prüfen Sie, ob die Referenzdatei erzeugt wurde. Achten Sie in den zusammengeführten Regeln auf globale Optionen. Bei `disabled` finden Sie dort stattdessen `-dontobfuscate`.
+4. Öffnen Sie das AAB als ZIP-Datei. Prüfen Sie in `BUNDLE-METADATA/com.android.tools/r8.json` unter `options` die Werte `isShrinkingEnabled`, `isOptimizationsEnabled` und `isObfuscationEnabled`. Alle drei sollten `true` sein. Sie zeigen nur die aktivierten Schritte an. Die Standardzuordnung steht in `BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`.
+
+[Die Vorschau von Google Play](https://support.google.com/googleplay/android-developer/answer/18852573) nennt ab dem 15. Februar 2027 mindestens 25 % für jede verfügbare Kennzahl (Optimierung, Shrinking und Obfuskierung) bei mehr als 10 MB DEX-Code für Apps oder mehr als 50 MB für Spiele. [Android vitals](https://developer.android.com/google/play/vitals/code-optimization) schließt die Grenzwerte für unkomprimierten DEX-Code ein. Prüfen Sie im Grenzfall das konkrete Bundle in der Play Console.
+
+Play kann gültige Statistiken aus `r8.json` verwenden. Fehlen sie, kann Play die Obfuskierung anhand der Zuordnungsdatei oder des DEX-Codes schätzen. Verwenden Sie lokal `android analyze MyApp.aab`, sofern verfügbar. Weder ein kleineres AAB noch ein lokaler Messwert garantiert die Freigabe. Testen Sie Start, Bindings und Reflection im Release-Build und prüfen Sie die Werte und Hinweise im App Bundle Explorer.
 
 ## Weiterführende Artikel
 
@@ -230,11 +159,7 @@ Verlassen Sie sich nicht allein auf die Eigenschaft, sondern bestätigen Sie es 
 
 ## Quellen
 
-- [Build-Eigenschaften von .NET for Android](https://learn.microsoft.com/en-us/dotnet/android/building-apps/build-properties) (`AndroidLinkTool`, `AndroidCreateProguardMappingFile`, `AndroidProguardMappingFile`, `AndroidR8IgnoreWarnings`)
+- [Build-Eigenschaften von .NET for Android](https://learn.microsoft.com/en-us/dotnet/android/building-apps/build-properties) (`AndroidLinkTool`, `AndroidR8ObfuscationMode`, `AndroidCreateProguardMappingFile`, `AndroidProguardMappingFile`, `AndroidR8IgnoreWarnings`)
 - [Build-Items von .NET for Android](https://learn.microsoft.com/en-us/dotnet/android/building-apps/build-items) (`ProguardConfiguration`, `AndroidAppBundleMetaDataFile`)
-- [Spezifikation der D8- und R8-Integration](https://github.com/dotnet/android/blob/main/Documentation/guides/D8andR8.md) in dotnet/android
-- [`Xamarin.Android.D8.targets`](https://github.com/dotnet/android/blob/37.0.0-rc.1.2257/src/Xamarin.Android.Build.Tasks/Xamarin.Android.D8.targets) und [`proguard_xamarin.cfg`](https://github.com/dotnet/android/blob/37.0.0-rc.1.2257/src/Xamarin.Android.Build.Tasks/Resources/proguard_xamarin.cfg) in 37.0.0-rc.1.2257
 - [dotnet/android #6612: R8 ohne den .NET-Linker](https://github.com/dotnet/android/issues/6612) und [#12535: bedingungsloses -dontobfuscate vs. die Play-Anforderung](https://github.com/dotnet/android/issues/12535)
 - [dotnet/android #12668: konfigurierbare Obfuskierung und Optimierung privater Member](https://github.com/dotnet/android/pull/12668) und der [.NET 10-Backport #12752](https://github.com/dotnet/android/pull/12752)
-- [Android Developers Blog: Speicherverbrauch senken und Gerätemigration verbessern](https://android-developers.googleblog.com/2026/08/app-quality-memory-optimization-secure-onboarding.html) (DEX-Optimierungsanforderung ab Februar 2027)
-- [DEX-Codeoptimierung in Android vitals](https://developer.android.com/topic/performance/vitals/code-optimization) (DEX-Schwellenwerte von 10 MB / 50 MB)
