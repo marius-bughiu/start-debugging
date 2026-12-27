@@ -30,11 +30,21 @@ Banner is passive revenue. Interstitial is the highest-yield format you can over
 
 ## Step 0 — Install, initialize, and configure the platforms
 
-Install the package (this pulls in the Android and iOS Google Mobile Ads bindings — all published on nuget.org now, no local feed needed):
+From your app's project directory, run the command for its target framework. Both Plugin.AdMob releases pull in the Google Mobile Ads bindings from NuGet. Each setup link points to the source revision published with that package.
 
+**[Plugin.AdMob 10.0.130 for .NET 10](https://github.com/marius-bughiu/Plugin.AdMob/blob/b01faaab1e633921d4d7141a701b80faff4bb16c/docs/Setup.md)** requires `Microsoft.Maui.Controls` 10.0.130 or later.
+
+```bash
+dotnet add package Plugin.AdMob --version 10.0.130
 ```
-dotnet add package Plugin.AdMob
+
+**[Plugin.AdMob 11.0.0 for .NET 11](https://github.com/marius-bughiu/Plugin.AdMob/blob/1efa92e2db8a73e2119ce334148a4e3bc604f07b/docs/Setup.md)** requires `Microsoft.Maui.Controls` 11.0.0 or later.
+
+```bash
+dotnet add package Plugin.AdMob --version 11.0.0
 ```
+
+If restore reports `NU1605` for `Microsoft.Maui.Controls`, check the version your project resolves, including `$(MauiVersion)`. Update that reference to meet the package minimum for your target. The minimums below apply to these two releases. Check the matching setup guide if you pin another version.
 
 Register the plugin in `MauiProgram.cs`. This single call registers `IInterstitialAdService`, `IRewardedAdService`, the consent service, and every ad-view handler in the DI container:
 
@@ -57,14 +67,11 @@ public static class MauiProgram
 
 ### Android manifest
 
-In `Platforms/Android/AndroidManifest.xml`, add the AdMob activity, the network permissions, and your **AdMob application ID** as a `meta-data` element inside `<application>` (the value below is Google's public test app ID — swap it for your own before shipping):
+In `Platforms/Android/AndroidManifest.xml`, merge the network permissions and **AdMob application ID** into the existing manifest. The value below is Google's public test app ID. Use your own app ID before shipping. Remove any old `com.google.android.gms.ads.AdActivity` entry. The Next-Gen SDK declares its own activity.
 
 ```xml
-<manifest ...>
-  <application ...>
-    <activity android:name="com.google.android.gms.ads.AdActivity"
-              android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"
-              android:theme="@android:style/Theme.Translucent" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
     <meta-data
         android:name="com.google.android.gms.ads.APPLICATION_ID"
         android:value="ca-app-pub-3940256099942544~3347511713" />
@@ -74,11 +81,14 @@ In `Platforms/Android/AndroidManifest.xml`, add the AdMob activity, the network 
 </manifest>
 ```
 
-Set the minimum Android version to **23** in your `.csproj` — Google Play Services requires it, and a lower value throws manifest-merger errors on .NET 10:
+Both releases require **Android API 24** because the SDK depends on AndroidX WebKit. Set the Android and iOS minimums in your app's `.csproj`, keeping any higher minimums you already require. These conditions match the platform on both .NET 10 and .NET 11.
 
 ```xml
-<PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-android'">
-    <SupportedOSPlatformVersion>23.0</SupportedOSPlatformVersion>
+<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
+</PropertyGroup>
+<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
 </PropertyGroup>
 ```
 
@@ -95,22 +105,7 @@ Add your `GADApplicationIdentifier` and the `SKAdNetworkItems` list (per [Google
 <string>15.0</string>
 ```
 
-Start the Mobile Ads SDK in `Platforms/iOS/AppDelegate.cs`:
-
-```cs
-[Register("AppDelegate")]
-public class AppDelegate : MauiUIApplicationDelegate
-{
-    protected override MauiApp CreateMauiApp()
-    {
-        var app = MauiProgram.CreateMauiApp();
-        Google.MobileAds.MobileAds.SharedInstance.Start(completionHandler: null);
-        return app;
-    }
-}
-```
-
-Set the minimum iOS version to **15.0** (the SDK requires it — without it `MobileAds.Start` can `NullReferenceException` on device), and, from plugin 2.0.0 onward, add the Swift-linking target to your `.csproj`. Both snippets are in the [Setup docs](https://github.com/marius-bughiu/Plugin.AdMob/blob/main/docs/Setup.md); I'll skip them here to keep this readable.
+Match `MinimumOSVersion` to your iOS deployment minimum and add the Swift-linking target from the iOS section of the setup guide linked above. Leave the template's `AppDelegate` in place. In both packages the plugin starts the SDK when consent allows requests, so you can remove the manual `MobileAds.SharedInstance.Start(...)` call.
 
 ### Use test ads during development
 
@@ -446,7 +441,7 @@ Now `_interstitialAds.PrepareAd()` and `_rewardedAds.PrepareAd(onUserEarnedRewar
 - **Interstitial only shows once** — the `PrepareAd`/`ShowAd` service slot doesn't auto-refill. Call `PrepareAd()` again, or use `CreateAd()` and re-load in `OnAdDismissed`.
 - **Rewards being farmed** — you're granting on `OnAdDismissed`. Move it to `OnUserEarnedReward`.
 - **`MobileAds.Start` NREs on iOS device** — set `SupportedOSPlatformVersion` to `15.0` and add `MinimumOSVersion` to `Info.plist`.
-- **Manifest-merger errors on .NET 10 Android** — raise `SupportedOSPlatformVersion` to `23.0`.
+- **Manifest merger reports a minimum below 24** — check the effective Android `SupportedOSPlatformVersion`. An old condition matching only `net10.0-android` stops applying when you target .NET 11.
 - **Ads render on Windows/MacCatalyst?** They don't — the handlers register so you compile cross-platform, but nothing displays there. That's intended, not a bug.
 
 ### Read next
