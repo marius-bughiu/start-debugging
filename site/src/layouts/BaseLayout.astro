@@ -1,5 +1,7 @@
 ---
 import "../styles/global.css";
+// Keep one fingerprinted asset even when the dialog is below Vite's inline limit.
+import searchDialogUrl from "../lib/search-dialog.js?url&no-inline";
 import ThemeInit from "../components/ThemeInit.astro";
 import ThemePicker from "../components/ThemePicker.astro";
 import {
@@ -509,6 +511,7 @@ const navigation = [
     <div
       class="search-overlay"
       data-search-overlay
+      data-pagefind={`${baseUrl}pagefind/`}
       hidden
       role="dialog"
       aria-modal="true"
@@ -525,92 +528,32 @@ const navigation = [
             aria-label={t("search.closeAria", lang)}
           >{t("search.close", lang)}</button>
         </div>
+        <div
+          id="search-status"
+          class="muted"
+          role="status"
+          data-loading={t("search.loading", lang)}
+          data-error={t("search.unavailable", lang)}
+        ></div>
+        <div data-search-recovery hidden>
+          <div class="row">
+            <button type="button" class="pill" data-search-retry aria-describedby="search-status">{t("search.retry", lang)}</button>
+            <a class="pill" href={`${localeBase}archive/`}>{t("nav.archive", lang)}</a>
+          </div>
+          {import.meta.env.DEV && <p class="muted" set:html={t("search.devHint", lang)} />}
+        </div>
         <div id="pagefind-search"></div>
       </div>
     </div>
 
-    <link rel="stylesheet" href={`${baseUrl}pagefind/pagefind-ui.css`} />
-    <script is:inline define:vars={{ baseUrl, devHint: t("search.devHint", lang) }}>
-      (function () {
-        const overlay = document.querySelector('[data-search-overlay]');
-        const opener = document.querySelector('[data-search-open]');
-        const closers = document.querySelectorAll('[data-search-close]');
-        if (!overlay || !opener) return;
-
-        let loaded = false;
-        function loadPagefind() {
-          if (loaded) return Promise.resolve();
-          loaded = true;
-          return new Promise(function (resolve, reject) {
-            const s = document.createElement('script');
-            s.src = baseUrl + 'pagefind/pagefind-ui.js';
-            s.onload = function () {
-              try {
-                // eslint-disable-next-line no-undef
-                new PagefindUI({
-                  element: '#pagefind-search',
-                  showSubResults: true,
-                  showImages: false,
-                  resetStyles: false,
-                });
-                resolve();
-              } catch (err) {
-                reject(err);
-              }
-            };
-            s.onerror = reject;
-            document.head.appendChild(s);
-          });
-        }
-
-        function openOverlay() {
-          overlay.hidden = false;
-          document.documentElement.style.overflow = 'hidden';
-          overlay.querySelector('button').focus();
-          loadPagefind().then(function () {
-            const input = overlay.querySelector('input');
-            if (input) input.focus();
-          }).catch(function () {
-            const target = overlay.querySelector('#pagefind-search');
-            if (target && !target.dataset.devHint) {
-              target.dataset.devHint = '1';
-              target.innerHTML = '<p class="muted" style="padding:12px;">' + devHint + '</p>';
-            }
-          });
-        }
-        function closeOverlay() {
-          overlay.hidden = true;
-          document.documentElement.style.overflow = '';
-          opener.focus();
-        }
-
-        opener.addEventListener('click', openOverlay);
-        closers.forEach(function (c) { c.addEventListener('click', closeOverlay); });
-        document.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape' && !overlay.hidden) closeOverlay();
-          if (e.key === 'Tab' && !overlay.hidden) {
-            const focusable = Array.from(overlay.querySelectorAll('a[href],button,input,select,textarea,[tabindex="0"]'))
-              .filter((el) => !el.disabled && el.getClientRects().length > 0);
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
-            if (e.shiftKey && document.activeElement === first) {
-              e.preventDefault(); last.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
-              e.preventDefault(); first.focus();
-            }
-          }
-          if (
-            e.key === '/' &&
-            overlay.hidden &&
-            !document.activeElement?.isContentEditable &&
-            !/^(input|textarea|select)$/i.test(document.activeElement && document.activeElement.tagName || '')
-          ) {
-            e.preventDefault();
-            openOverlay();
-          }
-        });
-      })();
-    </script>
+    {/* Keep a working archive link in place of Search if the dialog itself cannot load. */}
+    <script
+      is:inline
+      type="module"
+      data-search-dialog
+      src={searchDialogUrl}
+      onerror="document.querySelector('[data-search-open]').replaceWith(document.querySelector('[data-search-recovery] a').cloneNode(true))"
+    ></script>
 
     <main id="main-content" tabindex="-1">
       <slot />

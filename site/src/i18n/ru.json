@@ -23,6 +23,9 @@
   "search.closeAria": "Закрыть поиск",
   "search.heading": "Поиск",
   "search.close": "Закрыть",
+  "search.loading": "Загружаем поиск…",
+  "search.unavailable": "Не удалось загрузить поиск. Попробуйте ещё раз или откройте архив.",
+  "search.retry": "Повторить попытку",
   "search.devHint": "Поисковый индекс недоступен в dev. Запустите <code>npm run build</code>, чтобы его сгенерировать.",
 
   "subscribe.footer.heading": "Рассылка по электронной почте",

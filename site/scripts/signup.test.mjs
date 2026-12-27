@@ -86,6 +86,111 @@ test("search skips repeated controls and generated lists while keeping named sec
   }
 });
 
+// Execute just the rendered search dialog. Supply the asset events ourselves
+// so the failure and recovery cases never need a browser, network or index.
+function searchDialog(context, lang) {
+  const route = prefixFor(lang) + "subscribe/";
+  const { window } = new JSDOM(read(route + "index.html"), {
+    url: origin + route, runScripts: "outside-only",
+  });
+  context.after(() => window.close());
+  const { document } = window;
+  const find = (selector) => document.querySelector(selector);
+  const script = find("script[type=module][data-search-dialog]");
+  assert.ok(script, "missing search module");
+  const src = new URL(script.src);
+  assert.equal(src.origin, origin);
+  assert.match(src.pathname, /^\/_astro\/search-dialog\.[\w-]+\.m?js$/);
+  window.PagefindUI = class {
+    constructor({ element }) {
+      find(element).appendChild(document.createElement("input"));
+    }
+  };
+  window.eval(read(src.pathname));
+  const open = () => find("[data-search-open]").click();
+  const escape = () => document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  const finish = async (failure) => {
+    for (const [type, selector] of [
+      ["js", 'script[src$="/pagefind/pagefind-ui.js"]'],
+      ["css", 'link[rel="stylesheet"][href$="/pagefind/pagefind-ui.css"]'],
+    ]) {
+      assert.equal(document.querySelectorAll(selector).length, 1, selector);
+      find(selector).dispatchEvent(new window.Event(failure === type ? "error" : "load"));
+    }
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  return { window, document, find, open, escape, finish };
+}
+
+test("a stalled search times out and late assets cannot mount a second UI or steal focus", async context => {
+  const { window, document, find, open, escape, finish } = searchDialog(context, "en");
+  const deadlines = new Map();
+  window.setTimeout = (callback, ms) => {
+    deadlines.set(callback, ms);
+    return callback;
+  };
+  window.clearTimeout = callback => deadlines.delete(callback);
+  open();
+  const stalled = [...document.querySelectorAll('script[src$="/pagefind-ui.js"],link[href$="/pagefind-ui.css"]')];
+  assert.equal(stalled.length, 2);
+  assert.equal(deadlines.size, 1);
+  const [[expire, ms]] = deadlines;
+  assert.equal(ms, 12_000);
+  expire();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(deadlines.size, 0);
+  const retry = find("[data-search-retry]");
+  assert.equal(document.activeElement, retry);
+  retry.click();
+  await finish();
+  assert.equal(deadlines.size, 0);
+  escape();
+  for (const asset of stalled) asset.dispatchEvent(new window.Event("load"));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(document.querySelectorAll("#pagefind-search input").length, 1);
+  assert.equal(document.activeElement, find("[data-search-open]"));
+});
+
+for (const lang of Object.keys(locales)) {
+  for (const asset of ["js", "css"]) {
+    test(`${lang} search recovers from a failed ${asset} request without reloading`, async context => {
+      const { document, find, open, escape, finish } = searchDialog(context, lang);
+      open();
+      await finish(asset);
+      const copy = JSON.parse(readFileSync(path.join(site, "src/i18n", lang + ".json")));
+      const dialog = find("[data-search-overlay]");
+      assert.doesNotMatch(dialog.textContent, /npm run build/);
+      assert.equal(dialog.querySelector('[role="status"]').textContent, copy["search.unavailable"]);
+      assert.equal(dialog.querySelector("a").pathname, prefixFor(lang) + "archive/");
+      const retry = find("[data-search-retry]");
+      assert.equal(document.activeElement, retry);
+      if (asset === "js") {
+        escape();
+        open();
+      } else {
+        retry.click();
+      }
+      await finish();
+      assert.ok(dialog.querySelector("a").closest("[hidden]"));
+      assert.ok(document.activeElement.matches("#pagefind-search input"));
+    });
+  }
+}
+
+test("search shares a pending load across reopens and cannot steal focus after Escape", async context => {
+  const { document, find, open, escape, finish } = searchDialog(context, "en");
+  open();
+  escape();
+  open();
+  escape();
+  await finish();
+  assert.equal(document.activeElement, find("[data-search-open]"));
+  open();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(document.querySelectorAll("#pagefind-search input").length, 1);
+  assert.equal(document.activeElement, find("#pagefind-search input"));
+});
+
 test("newsletter intent counts one rapid attempt and permits corrections and retries", () => {
   const route = "/" + article + "/";
   const { window } = new JSDOM(read(route + "index.html"), {

@@ -23,6 +23,9 @@
   "search.closeAria": "Close search",
   "search.heading": "Search",
   "search.close": "Close",
+  "search.loading": "Loading search…",
+  "search.unavailable": "Search couldn’t load. Try again or browse the archive.",
+  "search.retry": "Try again",
   "search.devHint": "Search index not available in dev. Run <code>npm run build</code> to generate it.",
 
   "subscribe.footer.heading": "Email digest",
