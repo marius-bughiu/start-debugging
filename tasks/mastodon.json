@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/mysqlconnector-3-1-0-fixes-verifyfull-tls-bypass-and-auth-relay",
-    "text": "Using SslMode=VerifyFull with MySqlConnector? Up to 3.0.0, a man in the middle could relay your login or pass off a forged certificate. 3.1.0 closes both, and makes MariaDB zero-config TLS opt-in. Check transitive versions: Pomelo 9.0.0 pulls in 2.4.0."
   }
 ]
