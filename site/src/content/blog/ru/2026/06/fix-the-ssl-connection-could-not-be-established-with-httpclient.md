@@ -1,7 +1,8 @@
 ---
 title: "Исправление: The SSL connection could not be established с HttpClient"
-description: "Внутреннее AuthenticationException называет настоящую причину: недоверенная цепочка, несовпадение имени или разрыв в версии TLS. Доверьте сертификат, исправьте хост или согласуйте протоколы. Не отключайте проверку целиком."
+description: "Как выяснить причину сбоя TLS в HttpClient и проверить URL, сертификат и настройки сервера, не отключая штатные проверки HTTPS."
 pubDate: 2026-06-13
+updatedDate: 2026-12-27
 template: error-page
 tags:
   - "errors"
@@ -13,177 +14,106 @@ translatedBy: "claude"
 translationDate: 2026-06-13
 ---
 
-`HttpRequestException: The SSL connection could not be established, see inner exception` почти никогда не означает то, о чём говорит внешнее сообщение. Рукопожатие TLS не удалось, и настоящая причина находится во `InnerException`: недоверенная цепочка сертификатов (`RemoteCertificateChainErrors`), хост, не совпадающий с сертификатом (`RemoteCertificateNameMismatch`), или несоответствие протоколов. Сначала прочитайте внутреннее исключение, затем исправьте цепочку, хост или версию TLS. Не прибегайте к `ServerCertificateCustomValidationCallback => true` в продакшене: это отключает защиту, ради которой рукопожатие и существует.
-
-Это относится к `HttpClient` в .NET 11 (`.NET 11`), но тот же механизм `SslStream` и та же диагностика восходят к .NET Core 3.1.
+**Оставьте включёнными штатные проверки HTTPS.** Они помогают убедиться, что клиент подключается к нужному серверу. Сначала сравните URL с адресом HTTPS из документации сервиса. Если адрес верный, сведения об ошибке помогут администратору определить, где искать проблему.
 
 ## Ошибка в контексте
 
-Внешнее исключение является общим. Важна именно внутренняя строка:
+`HttpRequestException: The SSL connection could not be established, see inner exception.`
 
-```
-System.Net.Http.HttpRequestException: The SSL connection could not be established, see inner exception.
- ---> System.Security.Authentication.AuthenticationException: The remote certificate is invalid according to the validation procedure: RemoteCertificateChainErrors, RemoteCertificateNameMismatch
-   at System.Net.Security.SslStream.SendAuthResetSignal(...)
-   at System.Net.Http.ConnectHelper.EstablishSslConnectionAsync(...)
-   at System.Net.Http.HttpConnectionPool.ConnectAsync(...)
-```
+Начиная с .NET 8 свойство `HttpRequestException.HttpRequestError` помогает определить, на каком этапе произошёл сбой. Значение `SecureConnectionError` указывает на сбой во время рукопожатия TLS. Причину ещё предстоит выяснить.
 
-В .NET 8 и более поздних версиях вам даже не нужно вскрывать внутреннее исключение вручную. `HttpRequestException` несёт enum `HttpRequestError`, и сбой рукопожатия проявляется как `HttpRequestError.SecureConnectionError`:
-
-```csharp
-// .NET 11, C# 14
-try
-{
-    using var response = await client.GetAsync("https://api.example.com");
-}
-catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.SecureConnectionError)
-{
-    // TLS handshake failed. Inspect ex.InnerException for the AuthenticationException.
-    Console.WriteLine(ex.InnerException?.Message);
-}
-```
-
-Строка после "according to the validation procedure:" и есть вся диагностика. Это разделённый запятыми список флагов `SslPolicyErrors`, и каждый указывает на отдельное исправление.
+Посмотрите значение `InnerException` в локальном отладчике. Вложенное исключение `AuthenticationException` может содержать дополнительные сведения. Текст сообщения зависит от платформы, а список ошибок сертификата может отсутствовать. Не стройте логику приложения на разборе этого текста.
 
 ## Почему это происходит
 
-Рукопожатие не удаётся по одной из трёх причин, и внутреннее сообщение называет, по какой именно:
+Если в диагностических данных есть `SslPolicyErrors`, учитывайте **все установленные флаги**. Например, сертификат может быть выдан для другого узла, а у промежуточного сертификата в той же цепочке может истечь срок действия.
 
-- **`RemoteCertificateChainErrors`**: сертификат сервера настоящий, но ваша машина не доверяет цепочке, которая его подписала. Самоподписанные сертификаты, внутренний корпоративный CA, которого нет в хранилище доверия, просроченный конечный или промежуточный сертификат, или сервер, забывший отправить свой промежуточный сертификат, -- все попадают сюда.
-- **`RemoteCertificateNameMismatch`**: сертификат доверенный, но имя на нём не совпадает с хостом, к которому вы подключились. Вы обратились к `https://10.0.0.5`, но сертификат выпущен для `api.internal`, или вы зашли на `https://localhost` против сертификата для `127.0.0.1`.
-- **`RemoteCertificateNotAvailable`**: сервер вообще не предъявил сертификат, что обычно означает, что вы говорите по TLS с портом, который на самом деле не обслуживает TLS.
-
-Четвёртый класс вообще не порождает `SslPolicyErrors`. Если внутреннее исключение -- это `Win32Exception` ("The client and server cannot communicate, because they do not possess a common algorithm") или сухое "The SSL connection could not be established" без списка политик, две стороны не смогли договориться о версии TLS или наборе шифров. Начиная с .NET 5 значением клиента по умолчанию является `SslProtocols.None`, что означает "пусть операционная система выберет лучшее из доступного", и на современной ОС это согласует TLS 1.3 или TLS 1.2. Сервер, застрявший на TLS 1.0/1.1, или такой, единственные наборы шифров которого ваша ОС отключила, попадает в эту группу.
+- `RemoteCertificateNameMismatch` означает, что сертификат не соответствует имени запрошенного узла. В цепочке при этом тоже могут быть ошибки.
+- `RemoteCertificateChainErrors` означает, что при проверке цепочки обнаружена хотя бы одна проблема. Например, истёк срок действия сертификата, отсутствует промежуточный сертификат или система не доверяет корневому сертификату.
+- `RemoteCertificateNotAvailable` означает, что сертификат удалённой стороны был недоступен для проверки. Из этого ещё не следует, что выбран неверный порт.
 
 ## Минимальное воспроизведение
 
-Самая маленькая программа, воспроизводящая ошибку цепочки, направляет `HttpClient` на хост с самоподписанным или иным недоверенным сертификатом:
+Этот консольный пример для .NET 8 и более поздних версий создаёт исключение в памяти. Даже без вложенного исключения программа выводит `True`. Если в конструкторе заменить `SecureConnectionError` на `NameResolutionError`, результатом будет `False`. Так можно проверить классификацию ошибок без подключения к сети.
 
 ```csharp
-// .NET 11, C# 14
-using var client = new HttpClient();
+using System;
+using System.Net.Http;
 
-// A host whose cert chains to a CA this machine does not trust.
-using var response = await client.GetAsync("https://self-signed.badssl.com/");
-response.EnsureSuccessStatusCode();
+var error = new HttpRequestException(
+    HttpRequestError.SecureConnectionError);
+
+Console.WriteLine(IsTlsFailure(error));
+
+static bool IsTlsFailure(
+    HttpRequestException ex) =>
+    ex.HttpRequestError ==
+    HttpRequestError.SecureConnectionError;
 ```
-
-Запустите её, и вы получите форму `RemoteCertificateChainErrors`. Замените URL на `https://wrong.host.badssl.com/`, и вы вместо этого получите `RemoteCertificateNameMismatch`. Эти две публичные конечные точки -- самый быстрый способ убедиться, что ваш код обработки ветвится правильно, без поднятия собственного сломанного сервера.
 
 ## Исправление в деталях
 
-Выберите исправление, которое соответствует внутреннему исключению. Они упорядочены от "корректного в продакшене" до "только для разработки".
+### Проверьте адрес сервиса и сертификат
 
-### 1. Ошибки цепочки: доверьте сертификат, не обходите проверку
+Сверьте схему, имя узла и порт с документацией сервиса. Исправьте опечатку в URL или ошибочно указанный псевдоним узла. Не перенаправляйте запрос на другой узел лишь потому, что его имя есть в сертификате.
 
-Если внутреннее сообщение -- `RemoteCertificateChainErrors`, правильное исправление в том, чтобы сделать цепочку доверенной, а не перестать её проверять.
+Если адрес верный, попросите администратора сервиса проверить, какой сертификат сервер или обратный прокси выбирает для этого узла. При необходимости перевыпустите сертификат, указав нужное DNS-имя в расширении Subject Alternative Name (SAN). Если к сервису обращаются по IP-адресу, добавьте его в SAN как запись типа IP.
 
-Для внутреннего корпоративного CA установите корневой сертификат CA в хранилище доверия машины. В Linux это означает поместить PEM в пакет доверия ОС, потому что .NET в Linux читает хранилище доверия OpenSSL, а не специфичное для .NET:
+### Проверьте цепочку и настройки HTTPS
 
-```bash
-# Ubuntu/Debian: install a corporate root CA so .NET trusts it
-sudo cp corp-root-ca.crt /usr/local/share/ca-certificates/
-sudo update-ca-certificates
-```
+При ошибках цепочки проверьте системное время. Попросите администратора сверить сроки действия сертификатов, заменить просроченный сертификат сервера и настроить отправку недостающих промежуточных сертификатов. Если используется внутренний удостоверяющий центр или управляемый контейнер, уточните у администратора этой среды, какая политика доверия в ней принята.
 
-В Windows импортируйте корневой сертификат в `Cert:\LocalMachine\Root`. После этого `HttpClient` проверяет цепочку без изменений кода, потому что проверка читает хранилище ОС.
+Если сертификат был недоступен, попросите администратора убедиться, что сервер принимает HTTPS-соединения на нужном порту и для этой точки подключения настроен сертификат. Если данных о флагах нет, сообщите время сбоя, чтобы администратор мог свериться с журналами сервера. Несовместимость версий TLS или наборов шифров — лишь одна из возможных причин. Пусть платформа сама согласует параметры TLS.
 
-Если вы не можете трогать хранилище машины (заблокированные хосты, эфемерные контейнеры), закрепите конкретный сертификат, который вы ожидаете, вместо того чтобы доверять всему. Это сохраняет проверку включённой для любого другого сервера, принимая ровно один известный сертификат:
+### Проверьте локальную среду разработки ASP.NET Core
 
-```csharp
-// .NET 11, C# 14
-// Pin the expected leaf/intermediate by thumbprint. Real validation stays on
-// for chains we did not explicitly pin.
-var expectedThumbprint = "A1B2C3...";
+Команда `dotnet dev-certs https --check` проверяет, есть ли у текущего пользователя действительный сертификат для локальной разработки. Она не создаёт сертификаты и не меняет настройки доверия. Даже после успешной проверки нужно уточнить, доверяет ли клиент этому сертификату и предъявляет ли его приложение. Проверьте настройки HTTPS приложения. Если сертификат отсутствует или недействителен, следуйте инструкциям вашей команды по настройке среды.
 
-var handler = new SocketsHttpHandler
-{
-    SslOptions = new SslClientAuthenticationOptions
-    {
-        RemoteCertificateValidationCallback = (sender, cert, chain, errors) =>
-        {
-            if (errors == SslPolicyErrors.None) return true;
-            return cert is not null
-                && cert.GetCertHashString().Equals(expectedThumbprint, StringComparison.OrdinalIgnoreCase);
-        }
-    }
-};
+### Защитите данные запросов при диагностике
 
-using var client = new HttpClient(handler);
-```
-
-Обратите внимание на форму: коллбэк возвращает `true` для цепочек, которые уже проходят (`SslPolicyErrors.None`), а в остальном принимает только тот единственный сертификат, который вы закрепили. В этом и заключается разница между закреплением сертификата (pinning) и отключением проверки.
-
-### 2. Несовпадение имени: исправьте URL или сертификат
-
-`RemoteCertificateNameMismatch` означает, что вы подключились к имени, для которого сертификат не выпускался. Исправление почти всегда в том, чтобы использовать правильный хост в URL, тот, что присутствует в списке Subject Alternative Name сертификата. Подключение по IP-адресу -- классический триггер, потому что сертификаты выпускаются для DNS-имён, а не IP.
-
-Если URL правильный, а сертификат просто неверный (настоящая неправильная конфигурация на сервере, который вы контролируете), перевыпустите сертификат с правильными записями SAN. Если вам действительно нужно подключаться по адресу, отличающемуся от имени сертификата, задайте SNI-хост TLS явно, чтобы согласованное имя совпадало с сертификатом, вместо отключения проверки имени:
+Используйте `IsTlsFailure` с имеющимся экземпляром `HttpClient`. Метод рассчитан на стандартные директивы `using` консольного проекта. Он записывает в журнал только фиксированную категорию ошибки и повторно выбрасывает исходное исключение. Освободить ресурсы полученного ответа должен вызывающий код.
 
 ```csharp
-// .NET 11, C# 14
-var handler = new SocketsHttpHandler
+static async Task<HttpResponseMessage> SendAsync(
+    HttpClient client,
+    HttpRequestMessage request,
+    CancellationToken token)
 {
-    SslOptions = new SslClientAuthenticationOptions
+    try
     {
-        // Present this name in the TLS handshake even though the URL uses an IP.
-        TargetHost = "api.internal"
+        return await client.SendAsync(
+            request, token);
     }
-};
-using var client = new HttpClient(handler);
-```
-
-### 3. Разрыв протокола или шифра: согласуйте версии TLS
-
-Если списка ошибок политики нет и рукопожатие просто не удаётся, две стороны не смогли договориться о протоколе. Оставьте клиент на `SslProtocols.None` (значение по умолчанию, согласуемое ОС) и исправьте сервер, чтобы он предлагал TLS 1.2 или 1.3. Принудительное понижение клиента до TLS 1.0/1.1 ради совместимости с устаревшим сервером -- крайняя мера, и на современной ОС эти протоколы часто отключены на уровне ОС в любом случае, так что явная настройка тихо ничего не делает. Если без неё никак, это выглядит так:
-
-```csharp
-// .NET 11, C# 14 - last resort for a legacy server you cannot upgrade
-var handler = new SocketsHttpHandler
-{
-    SslOptions = new SslClientAuthenticationOptions
+    catch (HttpRequestException ex)
+        when (IsTlsFailure(ex))
     {
-        EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12
+        Console.Error.WriteLine(
+            "SecureConnectionError");
+        throw;
     }
-};
+}
 ```
 
-### 4. Локальный HTTPS: доверьте сертификату разработки ASP.NET Core
-
-Если вы столкнулись с этим, обращаясь к собственному сервису по `https://localhost` во время разработки, исправление в том, чтобы один раз доверить локальный сертификат разработки:
-
-```bash
-dotnet dev-certs https --trust
-```
-
-Это правильное локальное исправление. Оно не ослабляет проверку, потому что устанавливает настоящий доверенный сертификат для `localhost`, а не велит клиенту пропустить проверку.
+Проверьте также, что записывает в журнал вызывающий код. Не включайте в журналы и обращения в поддержку полные тексты исключений, URL, параметры строки запроса, заголовки, учётные данные и тела запросов. Для начала сообщите администратору время сбоя, версию среды выполнения, операционную систему и категорию ошибки.
 
 ## Подводные камни и варианты
 
-**`ServerCertificateCustomValidationCallback => true` -- не исправление.** Это самый популярный ответ на StackOverflow, и он неверен вне одноразового теста. Безусловный возврат `true` принимает любой сертификат от кого угодно, что превращает HTTPS в открытый текст с лишними шагами и снова открывает ровно ту дыру для атаки «человек посередине», которую TLS предотвращает. Если вы используете это, чтобы разблокировать демо, ограничьте его так, чтобы оно никогда не попало в продакшен: оградите его через `if (env.IsDevelopment())` и убедитесь, что в продакшене оно выключено. Коллбэк закрепления из исправления 1 -- это то, что вам нужно, когда вам действительно нужно принять конкретный непубличный сертификат.
-
-**Работает в Postman или curl, но падает в .NET.** Эти инструменты и .NET читают разные хранилища доверия. curl в Linux использует пакет OpenSSL (который .NET тоже читает), но Postman поставляется с собственным списком CA, а инструменты Windows читают хранилище Windows. CA, доверенный одному, не доверен автоматически другим. Установите корневой сертификат в хранилище, которое .NET действительно читает для вашей ОС.
-
-**Работает в Windows, падает в контейнере Linux.** Та же первопричина. Корпоративный корневой CA находится в хранилище доверия Windows у разработчика, но никогда не добавлялся в образ контейнера. Добавьте CA в ваш Dockerfile через `update-ca-certificates` до запуска приложения или примонтируйте его.
-
-**Сервер забыл свой промежуточный сертификат.** Сервер может быть настроен с действительным конечным сертификатом, но не отправлять промежуточный, который связывает его с доверенным корнем. Браузеры часто скрывают это, кэшируя промежуточные сертификаты из предыдущих сессий; .NET -- нет. Исправление принадлежит серверу: настройте его на отправку полной цепочки. Вы можете подтвердить это через `openssl s_client -connect host:443 -showcerts`, посчитав возвращённые сертификаты.
-
-**`AuthenticationException` с `RemoteCertificateNotAvailable`.** Сервер не отправил никакого сертификата. Вы почти наверняка указываете на порт с обычным HTTP со схемой `https://` или на сервис, который ещё не поднят. Проверьте порт и схему, прежде чем трогать любой код TLS.
-
-**Не путайте это с `TaskCanceledException`.** Рукопожатие, которое зависает, а затем срабатывает по `HttpClient.Timeout`, проявляется как отмена, а не как ошибка TLS. Если ваш симптом -- таймаут, а не сообщение о проверке, причина и исправление другие.
+- **В браузере запрос проходит, а в контейнере нет?** Настройки и доступные промежуточные сертификаты могут различаться. Успех в одной среде не гарантирует, что в другой среде система доверяет сертификату.
+- **Возникло исключение `OperationCanceledException`?** Отдельно проверьте, не отменил ли запрос вызывающий код и не истекло ли время ожидания. Ни то ни другое само по себе не указывает на ошибку сертификата.
 
 ## Связанные материалы
 
-- [Исправление: TaskCanceledException: A task was canceled в HttpClient](/ru/2026/05/fix-taskcanceledexception-a-task-was-canceled-httpclient/) разбирает сбои в форме таймаута, которые поверхностно похожи на медленное рукопожатие, но имеют совершенно другую первопричину.
-- [HttpClient vs HttpClientFactory vs Refit](/ru/2026/05/httpclient-vs-httpclientfactory-vs-refit/) объясняет, где настраивать пользовательский `SocketsHttpHandler`, чтобы ваши настройки TLS пережили переиспользование клиента.
-- [Как писать модульные тесты для кода, использующего HttpClient](/ru/2026/04/how-to-unit-test-code-that-uses-httpclient/) показывает, как подменить транспорт, чтобы вы могли отрабатывать ветки ошибок выше без живого сломанного сервера.
-- [Как добавить глобальный фильтр исключений в ASP.NET Core 11](/ru/2026/04/how-to-add-a-global-exception-filter-in-aspnetcore-11/) помогает вам показать это исключение с сохранённым внутренним сообщением вместо голого 500.
+- [Тайм-ауты и отмена запросов в HttpClient](/ru/2026/05/fix-taskcanceledexception-a-task-was-canceled-httpclient/)
+- [Сравнение HttpClient, HttpClientFactory и Refit](/ru/2026/05/httpclient-vs-httpclientfactory-vs-refit/)
+- [Модульное тестирование HttpClient с подменой обработчика](/ru/2026/04/how-to-unit-test-code-that-uses-httpclient/)
+- [Глобальная обработка исключений в ASP.NET Core 11](/ru/2026/04/how-to-add-a-global-exception-filter-in-aspnetcore-11/)
 
 ## Источники
 
-- [Enum `SslPolicyErrors`](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslpolicyerrors), Microsoft Learn: флаги (`RemoteCertificateChainErrors`, `RemoteCertificateNameMismatch`, `RemoteCertificateNotAvailable`), которые появляются во внутреннем сообщении.
-- [Enum `HttpRequestError`](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httprequesterror), Microsoft Learn: значение `SecureConnectionError`, используемое для классификации сбоя в .NET 8+.
-- [`SslClientAuthenticationOptions`](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslclientauthenticationoptions), Microsoft Learn: `TargetHost`, `EnabledSslProtocols` и `RemoteCertificateValidationCallback` на `SocketsHttpHandler`.
-- [Enforce TLS in .NET](https://learn.microsoft.com/en-us/dotnet/framework/network-programming/tls), Microsoft Learn: почему `SslProtocols.None` (согласуемый ОС) является рекомендуемым значением по умолчанию.
-- [dotnet/runtime #32498: The SSL connection could not be established](https://github.com/dotnet/runtime/issues/32498): сообщения из реальной практики и диагностика хранилища доверия.
+Microsoft Learn
+
+- [`SslPolicyErrors`](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslpolicyerrors) · [`X509ChainStatusFlags`](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainstatusflags)
+- [Правило CA5359 о проверке сертификатов](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca5359) · [Рекомендации по работе с TLS](https://learn.microsoft.com/en-us/dotnet/core/extensions/sslstream-best-practices)
+- [`HttpRequestError`](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httprequesterror) · [Конструкторы `HttpRequestException`](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httprequestexception.-ctor) · [`HttpClient.SendAsync`](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclient.sendasync)
+- [Ошибки проверки подлинности в `SslStream`](https://learn.microsoft.com/en-us/dotnet/core/extensions/sslstream-troubleshooting) · [Имена в сертификатах для IP-адресов](https://learn.microsoft.com/en-us/dotnet/standard/security/cross-platform-cryptography)
+- [Параметры `dotnet dev-certs`](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-dev-certs) · [Конфиденциальные данные в журналах](https://learn.microsoft.com/en-us/dotnet/core/extensions/data-redaction)
