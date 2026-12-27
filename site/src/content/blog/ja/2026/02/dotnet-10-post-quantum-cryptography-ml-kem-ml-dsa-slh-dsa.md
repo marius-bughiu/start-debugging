@@ -24,16 +24,25 @@ RSA-2048 や ECDSA といった現在の非対称アルゴリズムは、量子�
 ML-KEM (Module-Lattice-Based Key-Encapsulation Mechanism) は ECDH のような鍵交換プロトコルを置き換えます。共有秘密の確立に使います:
 
 ```csharp
+using System;
 using System.Security.Cryptography;
 
+if (!MLKem.IsSupported)
+{
+    Console.Error.WriteLine("ML-KEM is not supported on this platform.");
+    return;
+}
+
 // Generate a key pair
-using var mlKem = MLKem.Create(MLKemParameterSet.MLKem768);
+var algorithm = MLKemAlgorithm.MLKem768;
+using var mlKem = MLKem.GenerateKey(algorithm);
 
 // Export the public key for the other party
-byte[] publicKey = mlKem.ExportPublicKey();
+byte[] publicKey = mlKem.ExportEncapsulationKey();
 
 // Other party encapsulates a shared secret
-var (ciphertext, sharedSecret) = MLKem.Encapsulate(publicKey);
+using var sender = MLKem.ImportEncapsulationKey(algorithm, publicKey);
+sender.Encapsulate(out byte[] ciphertext, out byte[] sharedSecret);
 
 // Original party decapsulates to get the same shared secret
 byte[] decapsulatedSecret = mlKem.Decapsulate(ciphertext);
@@ -41,19 +50,26 @@ byte[] decapsulatedSecret = mlKem.Decapsulate(ciphertext);
 // sharedSecret and decapsulatedSecret are identical
 ```
 
-ML-KEM には 3 つのパラメーター セット (MLKem512、MLKem768、MLKem1024) があります。多くのアプリケーションでは MLKem768 がセキュリティとパフォーマンスのバランスを提供します。
+ML-KEM には 3 つのパラメーター セット (MLKem512、MLKem768、MLKem1024) があります。
 
 ## デジタル署名のための ML-DSA
 
 ML-DSA (Module-Lattice-Based Digital Signature Algorithm) は RSA と ECDSA の署名のポスト量子置換です:
 
 ```csharp
+using System;
 using System.Security.Cryptography;
+
+if (!MLDsa.IsSupported)
+{
+    Console.Error.WriteLine("ML-DSA is not supported on this platform.");
+    return;
+}
 
 byte[] data = "Sign this message"u8.ToArray();
 
 // Generate a key pair
-using var mlDsa = MLDsa.Create(MLDsaParameterSet.MLDsa65);
+using var mlDsa = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
 
 // Sign data
 byte[] signature = mlDsa.SignData(data);
@@ -62,34 +78,45 @@ byte[] signature = mlDsa.SignData(data);
 bool isValid = mlDsa.VerifyData(data, signature);
 ```
 
-ML-DSA のパラメーター セットには MLDsa44、MLDsa65、MLDsa87 があります。MLDsa65 は NIST セキュリティ レベル 3 を提供し、ほとんどのユース ケースに適しています。
+ML-DSA のパラメーター セットには MLDsa44、MLDsa65、MLDsa87 があります。
 
 ## 長期的セキュリティのための SLH-DSA
 
 SLH-DSA (Stateless Hash-Based Digital Signature Algorithm) は ML-DSA に対する保守的な代替です。署名は大きくなりますが、ハッシュ関数の安全性のみに依拠するため、最大の信頼を必要とするシナリオに適します:
 
 ```csharp
+using System;
 using System.Security.Cryptography;
+
+#pragma warning disable SYSLIB5006
+if (!SlhDsa.IsSupported)
+{
+    Console.Error.WriteLine("SLH-DSA is not supported on this platform.");
+    return;
+}
 
 byte[] data = "Critical document"u8.ToArray();
 
-using var slhDsa = SLHDsa.Create(SLHDsaParameterSet.SLHDsaSha2_128f);
+using var slhDsa = SlhDsa.GenerateKey(SlhDsaAlgorithm.SlhDsaSha2_128f);
 byte[] signature = slhDsa.SignData(data);
 bool isValid = slhDsa.VerifyData(data, signature);
+#pragma warning restore SYSLIB5006
 ```
+
+.NET 10 では、`SlhDsa` と `SlhDsaAlgorithm` は試験段階の API です。`#pragma` ディレクティブで、この例に限って診断 [`SYSLIB5006`](https://learn.microsoft.com/en-us/dotnet/fundamentals/syslib-diagnostics/experimental-overview) を抑制しています。
 
 「f」(fast) 系は署名速度を優先し、「s」(small) 系は署名サイズを最小化します。
 
 ## プラットフォーム要件
 
-.NET 10 のポスト量子暗号には以下が必要です:
-- PQC 更新を含む Windows 11 または Windows Server 2025
-- OpenSSL 3.5+ を備えた Linux または macOS
+`GenerateKey` を呼び出す前に、各型の `IsSupported` プロパティを確認してください。プラットフォームがアルゴリズムをサポートしていない場合、`GenerateKey` は `PlatformNotSupportedException` をスローします。
 
-サポートされていないプラットフォームでは、`Create` メソッドは `PlatformNotSupportedException` を投げます。
+- OpenSSL 3.5.0 以降を使用する Linux では、3 つの例すべてを実行できます。
+- Windows 11 の最新の Insider ビルドでは ML-KEM と ML-DSA をサポートしています。Windows では SLH-DSA は使用できません。
+- macOS は、これらの .NET 10 組み込み API をサポートしていません。
 
 ## ハイブリッド アプローチ
 
-移行期間中は、古典的アルゴリズムとポスト量子アルゴリズムを組み合わせることを検討してください。一方が破られても、もう一方が依然として保護を提供します。これは長寿命の証明書やアーカイブされたデータでは特に重要です。
+各例では .NET の API を個別に示しています。ハイブリッド方式を導入する場合は、アルゴリズムの組み合わせ方と通信相手の認証方法を規定したプロトコルを選び、継続的に保守されている実装を使用してください。
 
-完全な API ドキュメントは [Microsoft Learn のポスト量子暗号](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-10/overview#cryptography) を参照してください。
+アルゴリズムごとの対応状況は、[Microsoft Learn のプラットフォーム対応表](https://learn.microsoft.com/en-us/dotnet/standard/security/cross-platform-cryptography#post-quantum-cryptography)を参照してください。
