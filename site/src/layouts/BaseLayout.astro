@@ -647,6 +647,7 @@ const navigation = [
         <a href={lang === "en" ? `${baseUrl}subscribe/` : `${baseUrl}${lang}/subscribe/`}>{t("nav.subscribe", lang)}</a>
         <a href={rssUrl}>{t("nav.rss", lang)}</a>
       </nav>
+      <a class="footer-support" href="https://github.com/sponsors/marius-bughiu">{t("footer.sponsor", lang)}</a>
       <p class="footer-copy muted">
         &copy; {new Date().getFullYear()} {t("site.copyright", lang)}
       </p>

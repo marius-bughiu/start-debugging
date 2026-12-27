@@ -912,6 +912,16 @@ footer {
   color: var(--link);
 }
 
+.footer-support {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .footer-copy {
   font-size: 13px;
 }
