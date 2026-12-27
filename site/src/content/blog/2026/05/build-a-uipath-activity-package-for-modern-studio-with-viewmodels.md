@@ -11,13 +11,30 @@ tags:
 ---
 If you last wrote a UiPath custom activity a few years ago, the muscle memory is now wrong. The classic WPF `ActivityDesigner` with its property grid is **no longer rendered** by modern Studio. You can ship an activity whose code is perfect and watch it show up in the toolbox with an empty card — no properties, nothing to bind. The fix isn't in your activity at all; it's in a separate **ViewModel** class plus an embedded **metadata file**, and a couple of `.csproj` decisions that aren't obvious until you've lost an afternoon to them.
 
-This post walks through the minimum viable modern activity package, using a tiny `WriteMessage` activity from [super-activities](https://github.com/marius-bughiu/super-activities) (all the code below is public there) as the worked example. By the end you'll have an activity that appears in the toolbox with a real icon and a real property card, packaged as a NuGet you can publish.
+The worked example is `WriteMessage` from [M.Super.Activities 1.0.1](https://www.nuget.org/packages/M.Super.Activities/1.0.1). The project later [moved this activity into its test fixtures](https://github.com/marius-bughiu/super-activities/commit/721df95968e05fbe3a726c54f71812de342d1f54). Use the matching release tag to follow the code, ViewModel and toolbox metadata together.
+
+## Build the example
+
+With Git and the .NET SDK installed, start in a directory that doesn't already contain a `super-activities` checkout.
+
+```bash
+git clone --branch M.Super.Activities-v1.0.1 --depth 1 --single-branch https://github.com/marius-bughiu/super-activities.git
+cd super-activities
+dotnet build src/Super.Activities/Super.Activities.csproj
+```
+
+Git checks out the tag in detached HEAD mode. The expected output is `src/Super.Activities/bin/Debug/net6.0/Super.Activities.dll`. The build was checked on macOS arm64 with SDK 11.0.100 and cached packages. The assembly contains both types and the embedded toolbox metadata. Rendering the card still needs a separate check in Studio.
 
 ## The activity is the easy part
 
 The activity itself is ordinary CoreWF. A `CodeActivity` with an `InArgument<string>`:
 
 ```cs
+using System;
+using System.Activities;
+
+namespace Super.Activities;
+
 public sealed class WriteMessage : CodeActivity
 {
     public InArgument<string> Message { get; set; } = new();
@@ -29,7 +46,7 @@ public sealed class WriteMessage : CodeActivity
 }
 ```
 
-*Source: [`src/Super.Activities/WriteMessage.cs`](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/WriteMessage.cs)*
+*Source: [`src/Super.Activities/WriteMessage.cs`](https://github.com/marius-bughiu/super-activities/blob/9346d2f33270eb8c6e1572be9fe3a09b7ad7bdd4/src/Super.Activities/WriteMessage.cs)*
 
 Drop this into a package as-is and Studio will load it — but the design-time card is blank, because nothing tells Studio *how* to render `Message`.
 
@@ -39,6 +56,8 @@ Modern Studio renders an activity's properties from a `DesignPropertiesViewModel
 
 ```cs
 using System.Activities.DesignViewModels;
+
+namespace Super.Activities.ViewModels;
 
 public class WriteMessageViewModel : DesignPropertiesViewModel
 {
@@ -60,7 +79,7 @@ public class WriteMessageViewModel : DesignPropertiesViewModel
 }
 ```
 
-*Source: [`src/Super.Activities/ViewModels/WriteMessageViewModel.cs`](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/ViewModels/WriteMessageViewModel.cs)*
+*Source: [`src/Super.Activities/ViewModels/WriteMessageViewModel.cs`](https://github.com/marius-bughiu/super-activities/blob/9346d2f33270eb8c6e1572be9fe3a09b7ad7bdd4/src/Super.Activities/ViewModels/WriteMessageViewModel.cs)*
 
 Two things matter here. The property **name and type must match** the activity (`Message` ↔ `InArgument<string>` ↔ `DesignInArgument<string>`), and `IsPrincipal = true` is what promotes a field to the always-visible part of the activity card. For a display-only banner (a note, a warning) there's `DesignProperty<string>` with a `TextBlockWidget` instead of an argument — useful for activities that have no inputs but want to say something.
 
@@ -85,7 +104,7 @@ A ViewModel still won't make the activity *appear*. Modern Studio discovers a pa
 }
 ```
 
-*Source: [`src/Super.Activities/Resources/ActivitiesMetadata.json`](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Resources/ActivitiesMetadata.json)*
+*Source: [`src/Super.Activities/Resources/ActivitiesMetadata.json`](https://github.com/marius-bughiu/super-activities/blob/9346d2f33270eb8c6e1572be9fe3a09b7ad7bdd4/src/Super.Activities/Resources/ActivitiesMetadata.json)*
 
 `ViewModelType` is the link between the activity and the ViewModel above — get that string wrong and the activity loads with a blank card again. `CategoryKey` is the toolbox group, and `IconKey` names an embedded image. You wire both the metadata and the icon as embedded resources in the `.csproj`:
 
@@ -99,11 +118,11 @@ A ViewModel still won't make the activity *appear*. Modern Studio discovers a pa
 </ItemGroup>
 ```
 
-*Source: [`src/Super.Activities/Super.Activities.csproj`](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Super.Activities.csproj)*
+*Source: [`src/Super.Activities/Super.Activities.csproj`](https://github.com/marius-bughiu/super-activities/blob/9346d2f33270eb8c6e1572be9fe3a09b7ad7bdd4/src/Super.Activities/Super.Activities.csproj)*
 
 ## References the host supplies — keep them private
 
-Your activity compiles against the workflow runtime (`UiPath.Workflow` / `UiPath.Workflow.Runtime`, i.e. CoreWF) and, if you touch the Studio APIs, `UiPath.Activities.Api`. But Studio and the Robot **already provide** those assemblies at runtime. If you let them flow as package dependencies, you risk version skew and duplicate-assembly headaches on install. Mark them `PrivateAssets="All"` so they're compile-only and never become NuGet dependencies:
+The sample uses `UiPath.Workflow.Runtime` when building the activity. Studio and the Robot supply the runtime when they host it. Setting `PrivateAssets="All"` on that reference keeps the package out of the generated NuGet dependency list. Check the dependencies supplied by your target host before applying this to other references.
 
 ```xml
 <ItemGroup>
@@ -114,30 +133,25 @@ Your activity compiles against the workflow runtime (`UiPath.Workflow` / `UiPath
 </ItemGroup>
 ```
 
-Note the asymmetry: `System.Activities.ViewModels` is a *real* dependency (your ViewModel inherits from it and the host doesn't always carry it), so it is **not** private. The rule of thumb: if the host guarantees it, make it private; if your code is the reason it's there, ship it.
+`System.Activities.ViewModels` appears in the published 1.0.1 package's dependencies. Its types are used by the ViewModel above.
 
 ## The pitfall that eats an afternoon: the assembly version
 
-Here's the one that doesn't look like a versioning problem. Install the obvious `UiPath.Workflow` from nuget.org and your activity may simply refuse to load — empty Project Settings, blank cards, or a `FileNotFoundException` deep in Studio. The cause: the public nuget.org `UiPath.Workflow 6.0.3` ships `System.Activities` with **AssemblyVersion 6.0.3.0**, but the Studio you're targeting loads **6.0.0.0**, and .NET won't roll a strong-name reference *forward*. Your package references a `System.Activities` that the host doesn't have.
+Check the assembly version the host can supply before replacing a UiPath dependency. For example, an activity requesting `System.Activities` 6.0.3.0 cannot use version 6.0.0.0 already loaded in the [same load context](https://learn.microsoft.com/en-us/dotnet/core/dependency-loading/understanding-assemblyloadcontext).
 
-The fix is to pin the build that matches Studio — the one from the UiPath-Official feed, whose `System.Activities` is `6.0.0.0`:
+The published 1.0.1 activity references `System.Activities` 6.0.0.0. The sample gets that assembly from the following `UiPath.Workflow.Runtime` package version.
 
 ```xml
 <PropertyGroup>
-  <!-- IMPORTANT: use the UiPath-Official feed build (System.Activities AssemblyVersion 6.0.0.0)
-       that ships with Studio, NOT the nuget.org 6.0.3 (AssemblyVersion 6.0.3.0) which Studio
-       cannot load. This version pairs with UiPath.Activities.Api 24.10.1 / Studio 24.10. -->
   <UiPathWorkflowVersion>6.0.0-20240401-07</UiPathWorkflowVersion>
   <UiPathActivitiesApiVersion>24.10.1</UiPathActivitiesApiVersion>
   <SystemActivitiesViewModelsVersion>1.0.0-20250625.2</SystemActivitiesViewModelsVersion>
 </PropertyGroup>
 ```
 
-*Source: [`Directory.Build.props`](https://github.com/marius-bughiu/super-activities/blob/main/Directory.Build.props)*
+*Source: [`Directory.Build.props`](https://github.com/marius-bughiu/super-activities/blob/9346d2f33270eb8c6e1572be9fe3a09b7ad7bdd4/Directory.Build.props)*
 
-> While you're here: target `net6.0`, **not** `net6.0-windows`. The non-Windows TFM keeps the `System.Xaml` identity coming from the workflow package instead of clashing with the WindowsDesktop `System.Xaml` — which matters the moment you do anything with XAML round-tripping.
-
-Add the UiPath-Official feed to your `nuget.config` so those versions resolve.
+The tagged project targets `net6.0` and uses the `System.Xaml` assembly supplied by the workflow package. The repository's [nuget.config](https://github.com/marius-bughiu/super-activities/blob/9346d2f33270eb8c6e1572be9fe3a09b7ad7bdd4/nuget.config) includes the UiPath-Official feed. If you move the sample into a different repository, check that its NuGet sources include that feed and that its target framework matches your Studio and Robot versions.
 
 ## Package it like an activity package
 
