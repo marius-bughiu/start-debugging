@@ -1,35 +1,54 @@
 ---
 title: "How to: Add AdMob to your MAUI app"
-description: "Learn how to display AdMob banner ads in your .NET MAUI app on both Android and iOS, with step-by-step setup and platform-specific handler implementations."
+description: "How the 2023 .NET 8 MAUI example uses custom AdMob handlers for a fixed Android banner and an adaptive iOS banner, with Google’s public test IDs."
 pubDate: 2023-11-17
+updatedDate: 2026-12-27
 tags:
   - "maui"
   - "dotnet"
   - "dotnet-8"
 ---
-One of the first things people think about when developing for a new platform / using a new technology is monetization; and in my case the question is: how easy is it to integrate AdMob? For .NET MAUI the answer would be: “It depends” – it depends on luck & on the complexity of what you want to achieve; but I will detail this as we move along.
+
+**This November 2023 tutorial shows how to write your own AdMob banner handler in .NET 8 MAUI.** For .NET 10 or 11, see the [current guide to monetizing a MAUI app with Plugin.AdMob](/2026/07/monetize-a-net-maui-app-with-admob-banner-interstitial-rewarded/).
 
 If you plan to distribute the banner control in a separate project, the [MAUI library handler registration pattern](/2023/11/maui-library-register-handlers/) shows how to expose its setup through a MauiAppBuilder extension.
 
-In this article we’re going to look at how to display a banner ad using AdMob on both Android and iOS.
-
-The first thing we need to do is add the platform-specific AdMob packages:
-
--   for Android – add Nuget package `Xamarin.GooglePlayServices.Ads.Lite`
--   for iOS – add Nuget package `Xamarin.Google.iOS.MobileAds`
-
-Once the packages are installed, you might be running into some binding errors, the likes of:
+The original project used `Xamarin.GooglePlayServices.Ads.Lite` on Android and `Xamarin.Google.iOS.MobileAds` on iOS. Conflicting Android bindings could produce this error.
 
 ```plaintext
 Type androidx.collection.LongSparseArrayKt$keyIterator$1 is defined multiple times.
 ```
 
-That is due to conflicts between the bindings libraries referenced by MAUI and the ones referenced by the Xamarin packages we just installed. We can fix this by forcing a certain package version. In this case, we will want to install:
+In 2023, the suggested workaround on Android was to pin `Xamarin.AndroidX.Collection.Ktx` to `1.3.0.1`. The separate iOS workaround used version `0.11.4` of `Xamarin.Build.Download`. Check your binding dependencies before reusing either version.
 
--   for Android: `Xamarin.AndroidX.Collection.Ktx` version `1.3.0.1`
--   for iOS: `Xamarin.Build.Download` version `0.11.4`
+### Before creating the banner
 
-Once these packages are installed, your project should build and run without issues on both platforms. Now on to the code. We start by defining our ad view:
+AdMob requires an **app ID** (`~`) for each platform. The **ad unit ID** (`/`) selects the banner placement in XAML. All four IDs below are Google’s public examples.
+
+Put this element inside the existing `<application>` in `Platforms/Android/AndroidManifest.xml` ([Android setup](https://developers.google.com/admob/android/quick-start)).
+
+```xml
+<meta-data xmlns:android="http://schemas.android.com/apk/res/android"
+    android:name="com.google.android.gms.ads.APPLICATION_ID"
+    android:value="ca-app-pub-3940256099942544~3347511713" />
+```
+
+Merge the key and string into the existing top-level dictionary in `Platforms/iOS/Info.plist`. See [iOS setup](https://developers.google.com/admob/ios/quick-start) for `SKAdNetworkItems` too.
+
+```xml
+<dict>
+    <key>GADApplicationIdentifier</key>
+    <string>ca-app-pub-3940256099942544~1458002511</string>
+</dict>
+```
+
+The SDK may preload ads during initialization. First handle applicable privacy requirements, obtain any required consent and set any necessary request flags. If you use Google’s User Messaging Platform (UMP), update consent information at each launch, show any required form and check `canRequestAds` before requesting ads. See the privacy guides for [Android](https://developers.google.com/admob/android/privacy) and [iOS](https://developers.google.com/admob/ios/privacy).
+
+Initialize Google Mobile Ads once at startup. On Android, call `MobileAds.Initialize(context, listener)` with an Android context. On iOS, call `MobileAds.SharedInstance.Start(OnReady)`. Supply your own completion callbacks. Create the page containing `BannerAd` on the UI thread only after initialization completes and ad requests are allowed. The handlers request ads immediately when MAUI creates the native views.
+
+### The shared MAUI view
+
+Use the same namespace for `BannerAd` and all parts of `BannerAdHandler`. The XAML below assumes `AdDemo`. Start with the bindable ad unit ID.
 
 ```cs
 public class BannerAd : ContentView
@@ -64,7 +83,7 @@ builder
 
 With everything set up, it’s time to work on the platform-specific handlers. These go into the `Platforms/Android` and `Platforms/iOS` folders respectively.
 
-For Android, the handler will look like this:
+On Android, use `Microsoft.Maui.Handlers` and `Android.Gms.Ads`. The [fixed banner](https://developers.google.com/admob/android/banner/fixed-size) needs 320 × 50 dp. Leave at least 320 dp of usable width and reserve 50 dp in height.
 
 ```cs
 internal partial class BannerAdHandler : ViewHandler<BannerAd, AdView>
@@ -85,11 +104,11 @@ internal partial class BannerAdHandler : ViewHandler<BannerAd, AdView>
     {
         var adView = new AdView(Context)
         {
-            AdSize = GetAdSize(),
+            AdSize = Android.Gms.Ads.AdSize.Banner,
             AdUnitId = VirtualView.AdUnitId
         };
 
-        VirtualView.HeightRequest = 90;
+        VirtualView.HeightRequest = 50;
 
         var request = new AdRequest.Builder().Build();
         adView.LoadAd(request);
@@ -99,7 +118,7 @@ internal partial class BannerAdHandler : ViewHandler<BannerAd, AdView>
 }
 ```
 
-And for iOS:
+On iOS, use `Microsoft.Maui.Handlers`, `Google.MobileAds` and `UIKit`. The [anchored adaptive banner](https://developers.google.com/admob/ios/banner) gets its height in points from the SDK. This single-window example assumes the full screen width is available. For a narrower layout or after rotation, recalculate the size using the available width.
 
 ```cs
 internal partial class BannerAdHandler : ViewHandler<BannerAd, BannerView>
@@ -117,14 +136,15 @@ internal partial class BannerAdHandler : ViewHandler<BannerAd, BannerView>
 
     protected override BannerView CreatePlatformView()
     {
-        var adSize = AdSizeCons.GetCurrentOrientationAnchoredAdaptiveBannerAdSize((float)UIScreen.MainScreen.Bounds.Width);
+        var width = (float)UIScreen.MainScreen.Bounds.Width;
+        var adSize = AdSizeCons.GetCurrentOrientationAnchoredAdaptiveBannerAdSize(width);
         var adView = new BannerView(adSize)
         {
             AdUnitId = VirtualView.AdUnitId,
             RootViewController = GetRootViewController()
         };
         
-        VirtualView.HeightRequest = 90;
+        VirtualView.HeightRequest = (double)adSize.Size.Height;
 
         var request = Request.GetDefaultRequest();
         adView.LoadRequest(request);
@@ -147,14 +167,23 @@ internal partial class BannerAdHandler : ViewHandler<BannerAd, BannerView>
 }
 ```
 
-With the platform-specific handlers implemented, we can go ahead and use the `BannerAd` view in our page. Go to your `MainPage.xaml`, and simply add the `BannerAd` within your layout:
+In `MainPage.xaml`, replace `AdDemo` with the namespace of `BannerAd`. `OnPlatform` selects Google’s [fixed Android test unit](https://developers.google.com/admob/android/test-ads) or [adaptive iOS test unit](https://developers.google.com/admob/ios/test-ads).
 
 ```xml
-<admob:BannerAd AdUnitId="ca-app-pub-3940256099942544/6300978111" />
+<admob:BannerAd xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:admob="clr-namespace:AdDemo">
+    <admob:BannerAd.AdUnitId>
+        <OnPlatform x:TypeArguments="x:String">
+            <On Platform="Android" Value="ca-app-pub-3940256099942544/6300978111" />
+            <On Platform="iOS" Value="ca-app-pub-3940256099942544/2435281174" />
+        </OnPlatform>
+    </admob:BannerAd.AdUnitId>
+</admob:BannerAd>
 ```
 
-And that's it! If you run the app, you should now see a test ad being displayed on both platforms.
+These demo units request test ads. If the banner stays blank, check the SDK’s load error and the available space.
 
 ### Read next
 
--   [GitHub: AdMob plugin implementation and fully working sample for .NET MAUI](https://github.com/marius-bughiu/Plugin.AdMob)
+The [Plugin.AdMob Android handler at `79b6a7f`](https://github.com/marius-bughiu/Plugin.AdMob/blob/79b6a7f7bdea25a8202422fdb7aee6b93921c19d/src/Plugin.AdMob/Platforms/Android/BannerAdHandler.cs) defines its own `GetAdSize()` helper. Its `AdSize.Banner` case returns the same fixed size used here.
