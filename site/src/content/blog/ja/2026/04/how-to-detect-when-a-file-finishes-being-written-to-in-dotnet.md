@@ -145,38 +145,38 @@ static async Task<bool> WaitForStableSizeAsync(
 
 ## パターン 3: プロデューサーが協調する -- 書いてから rename する
 
-書き込み側を制御できるなら、何も検知する必要はありません。`final.csv.tmp` に書き、fsync し、閉じて、`final.csv` にリネームします。コンシューマーの `FileSystemWatcher` は `Renamed` (または最終拡張子の `Created`) を観測して反応します。同じ NTFS または ext4 ボリュームでは、`File.Move` は原子的です: 宛先は完全なペイロードで存在するか、まったく存在しないかのいずれかです。
+書き込みごとに、出力先と同じディレクトリに別の一時ファイルを作成します。コールバックにはストリームとキャンセル トークンを渡します。ストリームを閉じてからファイル名を変更し、読み手は変更後の名前を監視します。アトミックな置換に対応するファイルシステムでは、書き込み途中の内容が読み手に見えません。停電時のデータ保護には別の対策が必要です。
 
 ```csharp
-// .NET 11, C# 14 -- producer side
 static async Task WriteAtomicallyAsync(
     string finalPath,
-    Func<Stream, Task> writeBody,
+    Func<Stream, CancellationToken, Task> writeBody,
     CancellationToken ct)
 {
-    var tmpPath = finalPath + ".tmp";
+    ct.ThrowIfCancellationRequested();
+    finalPath = Path.GetFullPath(finalPath);
+    var tmpPath = Path.Combine(
+        Path.GetDirectoryName(finalPath)!, Path.GetRandomFileName() + ".tmp");
 
-    await using (var fs = new FileStream(
-        tmpPath,
-        FileMode.Create,
-        FileAccess.Write,
-        FileShare.None,
-        bufferSize: 81920,
-        useAsync: true))
+    var temp = new FileStream(
+        tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+        bufferSize: 81920, useAsync: true);
+    try
     {
-        await writeBody(fs, ct);
-        await fs.FlushAsync(ct);
-        // FlushAsync flushes the .NET buffer; FlushToDisk forces fsync.
-        // For most use cases FlushAsync + closing the handle is enough,
-        // because Windows Cached Manager and the Linux page cache will
-        // serialize the rename after the writes. If you must survive a
-        // crash mid-write, also call:
-        //   fs.Flush(flushToDisk: true);
-    }
+        await using (temp)
+        {
+            await writeBody(temp, ct);
+            await temp.FlushAsync(ct);
+        }
 
-    // File.Move with overwrite=true uses MoveFileEx with MOVEFILE_REPLACE_EXISTING
-    // on Windows and rename(2) on POSIX. Both are atomic on the same volume.
-    File.Move(tmpPath, finalPath, overwrite: true);
+        ct.ThrowIfCancellationRequested();
+        File.Move(tmpPath, finalPath, overwrite: true);
+    }
+    catch
+    {
+        File.Delete(tmpPath);
+        throw;
+    }
 }
 ```
 

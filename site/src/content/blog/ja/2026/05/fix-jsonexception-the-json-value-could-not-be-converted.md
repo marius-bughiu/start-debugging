@@ -207,6 +207,16 @@ public sealed class LooseBooleanConverter : JsonConverter<bool>
 プロデューサーが欠落した日付に対して `{ "shippedAt": "" }` を出力すると、`System.Text.Json` は `JsonTokenType.String` を読み取り、空の内容を `DateTime` として解析できずに失敗します。きれいな修正は 2 つあります。1 つ目は、C# プロパティを null 許容にし、`""` を `null` にマップするコンバーターを書く方法です。
 
 ```csharp
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+public sealed class Shipment
+{
+    [JsonPropertyName("shippedAt")]
+    [JsonConverter(typeof(NullableDateTimeConverter))]
+    public DateTime? ShippedAt { get; init; }
+}
+
 public sealed class NullableDateTimeConverter : JsonConverter<DateTime?>
 {
     public override DateTime? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -214,18 +224,21 @@ public sealed class NullableDateTimeConverter : JsonConverter<DateTime?>
         if (reader.TokenType == JsonTokenType.Null) return null;
         if (reader.TokenType == JsonTokenType.String)
         {
-            var s = reader.GetString();
-            return string.IsNullOrEmpty(s) ? null : DateTime.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+            if (reader.GetString() == "") return null;
+            if (reader.TryGetDateTime(out var date)) return date;
         }
         throw new JsonException();
     }
 
     public override void Write(Utf8JsonWriter writer, DateTime? value, JsonSerializerOptions options)
-        => writer.WriteStringValue(value);
+    {
+        if (value is DateTime date) writer.WriteStringValue(date);
+        else writer.WriteNullValue();
+    }
 }
 ```
 
-2 つ目は、`JsonSerializerOptions.RespectNullableAnnotations = true` (.NET 9+ では既定) を設定し、プロデューサーに `""` ではなく `null` を送らせる方法です。両側を制御している場合は、プロデューサー側の修正が望ましいです。`""` を null として扱う特例はやがて null 許容でない列や下流の NullReferenceException に漏れていくからです。
+送信側を変更できる場合は、日付がないときに JSON の `null` を送り、コンバーターを使わずに `DateTime?` で受け取れます。変更できない場合は、空文字列を受け付けるプロパティに `[JsonConverter(typeof(NullableDateTimeConverter))]` を付けます。コンバーターは ISO 形式の日付を読み取り、不正な日付では `JsonException` をスローします。`RespectNullableAnnotations` で空文字列を日付に変換することはできません。
 
 ## 修正 5: 不正な形式の Guid
 

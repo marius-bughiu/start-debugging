@@ -192,39 +192,58 @@ public async Task ProcessRequestAsync()
 
 ## TimeProvider によるテスト可能なタイムアウト
 
-ユニットテストで実際の 5 秒を待つのは遅くて不安定です。.NET 8 で導入され .NET 11 で安定した `TimeProvider` により、内部タイマーが注入可能になります:
+再利用できる `HttpClient` と、必要に応じて `TimeProvider` をメソッドに渡します。`CancellationTokenSource` のコンストラクターは、この時計を使って 5 秒後にキャンセルするよう設定します。
 
 ```csharp
-// .NET 11, C# 14
-public async Task<string> FetchAsync(
-    string url,
-    TimeProvider? clock = null)
+public static class Downloader
 {
-    clock ??= TimeProvider.System;
-    using var cts = clock.CreateCancellationTokenSource(TimeSpan.FromSeconds(5));
+    public static async Task<string> FetchAsync(
+        HttpClient client, string url, TimeProvider? clock = null)
+    {
+        using var cts = new CancellationTokenSource(
+            TimeSpan.FromSeconds(5), clock ?? TimeProvider.System);
 
-    using HttpClient http = new();
-    return await http.GetStringAsync(url, cts.Token);
+        return await client.GetStringAsync(url, cts.Token);
+    }
 }
 ```
 
-テストでは、NuGet パッケージ `Microsoft.Extensions.TimeProvider.Testing` の `FakeTimeProvider` を注入します:
+次の xUnit テストを、暗黙的な using を有効にした別ファイルに置きます。`FakeTimeProvider` を使うには `Microsoft.Extensions.TimeProvider.Testing` をインストールします。ハンドラーはネットワークに接続せず、キャンセルを待ちます。
 
 ```csharp
-// xUnit, .NET 11, C# 14
-[Fact]
-public async Task FetchAsync_ThrowsOnTimeout()
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+
+public sealed class TimeoutTests
 {
-    var clock = new FakeTimeProvider();
-    Task<string> fetch = FetchAsync("https://slow.example.com", clock);
+    private sealed class SlowHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken token)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            throw new InvalidOperationException("Expected cancellation.");
+        }
+    }
 
-    clock.Advance(TimeSpan.FromSeconds(10));  // 10 秒を瞬時に進める
+    [Fact]
+    public async Task FetchAsync_ThrowsOnTimeout()
+    {
+        var clock = new FakeTimeProvider();
+        using var client = new HttpClient(new SlowHandler());
+        var fetch = Downloader.FetchAsync(client, "https://example.test/", clock);
 
-    await Assert.ThrowsAsync<OperationCanceledException>(() => fetch);
+        clock.Advance(TimeSpan.FromSeconds(4));
+        Assert.False(fetch.IsCompleted);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => fetch.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
 }
 ```
 
-クロックを進めると同期的にキャンセルが発火します。`Task.Delay` なし。不安定なテストのタイミングなし。
+テスト用の時計をまず 4 秒進め、次に期限の 5 秒まで進めます。`ThrowsAnyAsync` は `TaskCanceledException` も受け付けます。`WaitAsync` の 2 秒の制限は、キャンセルが機能しなかった場合の待ち時間を抑えるためのものです。
 
 ## CTS を破棄する
 
@@ -264,5 +283,5 @@ await DoWorkAsync(cts.Token);
 - [CancellationTokenSource.CancelAfter -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource.cancelafter)
 - [CancellationTokenSource.TryReset -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource.tryreset)
 - [Task.WaitAsync -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.waitasync)
-- [TimeProvider.CreateCancellationTokenSource -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.timeprovidertaskextensions.createcancellationtokensource)
+- [CancellationTokenSource(TimeSpan, TimeProvider) -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource.-ctor)
 - [Microsoft.Extensions.TimeProvider.Testing (NuGet)](https://www.nuget.org/packages/Microsoft.Extensions.TimeProvider.Testing)

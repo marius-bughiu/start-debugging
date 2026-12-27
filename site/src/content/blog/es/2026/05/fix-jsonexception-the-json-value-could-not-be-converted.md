@@ -209,6 +209,16 @@ Regístralo por propiedad con `[JsonConverter(typeof(LooseBooleanConverter))]` e
 Si el productor emite `{ "shippedAt": "" }` para una fecha ausente, `System.Text.Json` lee `JsonTokenType.String` y falla al analizar el contenido vacío como `DateTime`. Hay dos soluciones limpias. La primera es hacer la propiedad C# anulable y escribir un convertidor que mapee `""` a `null`:
 
 ```csharp
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+public sealed class Shipment
+{
+    [JsonPropertyName("shippedAt")]
+    [JsonConverter(typeof(NullableDateTimeConverter))]
+    public DateTime? ShippedAt { get; init; }
+}
+
 public sealed class NullableDateTimeConverter : JsonConverter<DateTime?>
 {
     public override DateTime? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -216,18 +226,21 @@ public sealed class NullableDateTimeConverter : JsonConverter<DateTime?>
         if (reader.TokenType == JsonTokenType.Null) return null;
         if (reader.TokenType == JsonTokenType.String)
         {
-            var s = reader.GetString();
-            return string.IsNullOrEmpty(s) ? null : DateTime.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+            if (reader.GetString() == "") return null;
+            if (reader.TryGetDateTime(out var date)) return date;
         }
         throw new JsonException();
     }
 
     public override void Write(Utf8JsonWriter writer, DateTime? value, JsonSerializerOptions options)
-        => writer.WriteStringValue(value);
+    {
+        if (value is DateTime date) writer.WriteStringValue(date);
+        else writer.WriteNullValue();
+    }
 }
 ```
 
-La segunda es establecer `JsonSerializerOptions.RespectNullableAnnotations = true` (por defecto en .NET 9+) y hacer que el productor envíe `null` en lugar de `""`. La solución del lado productor es preferible cuando controlas ambos lados, porque cada caso especial `""`-como-null acaba filtrándose en una columna no anulable o una NullReferenceException río abajo.
+Si controlas el origen, envía `null` en el JSON cuando falte la fecha y usa `DateTime?` sin convertidor. En caso contrario, añade `[JsonConverter(typeof(NullableDateTimeConverter))]` a la propiedad que admite cadenas vacías. El convertidor lee fechas ISO y lanza `JsonException` si la fecha es incorrecta. `RespectNullableAnnotations` no transforma una cadena vacía en una fecha.
 
 ## Solución 5: Guid en formato incorrecto
 

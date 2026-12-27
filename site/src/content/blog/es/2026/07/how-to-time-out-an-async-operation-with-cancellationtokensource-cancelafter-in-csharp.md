@@ -192,39 +192,58 @@ public async Task ProcessRequestAsync()
 
 ## Tiempos de espera testeables con TimeProvider
 
-Esperar 5 segundos reales en una prueba unitaria es lento y poco confiable. `TimeProvider`, introducido en .NET 8 y estable en .NET 11, hace el temporizador interno inyectable:
+Pasa al método un `HttpClient` reutilizable y, si lo necesitas, un `TimeProvider`. El constructor de `CancellationTokenSource` usa ese reloj para programar la cancelación al cabo de cinco segundos.
 
 ```csharp
-// .NET 11, C# 14
-public async Task<string> FetchAsync(
-    string url,
-    TimeProvider? clock = null)
+public static class Downloader
 {
-    clock ??= TimeProvider.System;
-    using var cts = clock.CreateCancellationTokenSource(TimeSpan.FromSeconds(5));
+    public static async Task<string> FetchAsync(
+        HttpClient client, string url, TimeProvider? clock = null)
+    {
+        using var cts = new CancellationTokenSource(
+            TimeSpan.FromSeconds(5), clock ?? TimeProvider.System);
 
-    using HttpClient http = new();
-    return await http.GetStringAsync(url, cts.Token);
+        return await client.GetStringAsync(url, cts.Token);
+    }
 }
 ```
 
-En las pruebas, inyecta `FakeTimeProvider` del paquete NuGet `Microsoft.Extensions.TimeProvider.Testing`:
+Coloca esta prueba de xUnit en un archivo aparte con las directivas using implícitas activadas. Instala `Microsoft.Extensions.TimeProvider.Testing` para usar `FakeTimeProvider`. El controlador espera la cancelación sin enviar solicitudes de red.
 
 ```csharp
-// xUnit, .NET 11, C# 14
-[Fact]
-public async Task FetchAsync_ThrowsOnTimeout()
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+
+public sealed class TimeoutTests
 {
-    var clock = new FakeTimeProvider();
-    Task<string> fetch = FetchAsync("https://slow.example.com", clock);
+    private sealed class SlowHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken token)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            throw new InvalidOperationException("Expected cancellation.");
+        }
+    }
 
-    clock.Advance(TimeSpan.FromSeconds(10));  // avanza 10 segundos al instante
+    [Fact]
+    public async Task FetchAsync_ThrowsOnTimeout()
+    {
+        var clock = new FakeTimeProvider();
+        using var client = new HttpClient(new SlowHandler());
+        var fetch = Downloader.FetchAsync(client, "https://example.test/", clock);
 
-    await Assert.ThrowsAsync<OperationCanceledException>(() => fetch);
+        clock.Advance(TimeSpan.FromSeconds(4));
+        Assert.False(fetch.IsCompleted);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => fetch.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
 }
 ```
 
-La cancelación se activa sincrónicamente cuando avanzas el reloj. Sin `Task.Delay`. Sin tiempos de prueba inestables.
+El reloj simulado avanza hasta los cuatro segundos y luego hasta el límite de cinco. `ThrowsAnyAsync` también acepta `TaskCanceledException`. El límite de dos segundos de `WaitAsync` acota la espera si falla la cancelación.
 
 ## Descarta el CTS
 
@@ -264,5 +283,5 @@ El descarte cancela el temporizador pendiente, libera los handles de espera y el
 - [CancellationTokenSource.CancelAfter -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource.cancelafter)
 - [CancellationTokenSource.TryReset -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource.tryreset)
 - [Task.WaitAsync -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.waitasync)
-- [TimeProvider.CreateCancellationTokenSource -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.timeprovidertaskextensions.createcancellationtokensource)
+- [CancellationTokenSource(TimeSpan, TimeProvider) -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource.-ctor)
 - [Microsoft.Extensions.TimeProvider.Testing en NuGet](https://www.nuget.org/packages/Microsoft.Extensions.TimeProvider.Testing)
