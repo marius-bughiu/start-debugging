@@ -24,16 +24,25 @@ Aktuelle asymmetrische Algorithmen wie RSA-2048 und ECDSA stützen sich auf math
 ML-KEM (Module-Lattice-Based Key-Encapsulation Mechanism) ersetzt Schlüsselaustauschprotokolle wie ECDH. Verwenden Sie es, um gemeinsame Geheimnisse zu etablieren:
 
 ```csharp
+using System;
 using System.Security.Cryptography;
 
+if (!MLKem.IsSupported)
+{
+    Console.Error.WriteLine("ML-KEM is not supported on this platform.");
+    return;
+}
+
 // Generate a key pair
-using var mlKem = MLKem.Create(MLKemParameterSet.MLKem768);
+var algorithm = MLKemAlgorithm.MLKem768;
+using var mlKem = MLKem.GenerateKey(algorithm);
 
 // Export the public key for the other party
-byte[] publicKey = mlKem.ExportPublicKey();
+byte[] publicKey = mlKem.ExportEncapsulationKey();
 
 // Other party encapsulates a shared secret
-var (ciphertext, sharedSecret) = MLKem.Encapsulate(publicKey);
+using var sender = MLKem.ImportEncapsulationKey(algorithm, publicKey);
+sender.Encapsulate(out byte[] ciphertext, out byte[] sharedSecret);
 
 // Original party decapsulates to get the same shared secret
 byte[] decapsulatedSecret = mlKem.Decapsulate(ciphertext);
@@ -41,19 +50,26 @@ byte[] decapsulatedSecret = mlKem.Decapsulate(ciphertext);
 // sharedSecret and decapsulatedSecret are identical
 ```
 
-ML-KEM gibt es in drei Parametersätzen: MLKem512, MLKem768 und MLKem1024. MLKem768 bietet für die meisten Anwendungen ein ausgewogenes Verhältnis zwischen Sicherheit und Performance.
+ML-KEM gibt es in drei Parametersätzen: MLKem512, MLKem768 und MLKem1024.
 
 ## ML-DSA für digitale Signaturen
 
 ML-DSA (Module-Lattice-Based Digital Signature Algorithm) ist der Post-Quanten-Ersatz für RSA- und ECDSA-Signaturen:
 
 ```csharp
+using System;
 using System.Security.Cryptography;
+
+if (!MLDsa.IsSupported)
+{
+    Console.Error.WriteLine("ML-DSA is not supported on this platform.");
+    return;
+}
 
 byte[] data = "Sign this message"u8.ToArray();
 
 // Generate a key pair
-using var mlDsa = MLDsa.Create(MLDsaParameterSet.MLDsa65);
+using var mlDsa = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
 
 // Sign data
 byte[] signature = mlDsa.SignData(data);
@@ -62,34 +78,45 @@ byte[] signature = mlDsa.SignData(data);
 bool isValid = mlDsa.VerifyData(data, signature);
 ```
 
-Zu den ML-DSA-Parametersätzen gehören MLDsa44, MLDsa65 und MLDsa87. MLDsa65 bietet NIST-Sicherheitsstufe 3, geeignet für die meisten Anwendungsfälle.
+Zu den ML-DSA-Parametersätzen gehören MLDsa44, MLDsa65 und MLDsa87.
 
 ## SLH-DSA für langfristige Sicherheit
 
 SLH-DSA (Stateless Hash-Based Digital Signature Algorithm) ist eine konservative Alternative zu ML-DSA. Es erzeugt größere Signaturen, stützt sich aber ausschließlich auf die Sicherheit von Hashfunktionen, wodurch es sich für Szenarien eignet, die maximales Vertrauen erfordern:
 
 ```csharp
+using System;
 using System.Security.Cryptography;
+
+#pragma warning disable SYSLIB5006
+if (!SlhDsa.IsSupported)
+{
+    Console.Error.WriteLine("SLH-DSA is not supported on this platform.");
+    return;
+}
 
 byte[] data = "Critical document"u8.ToArray();
 
-using var slhDsa = SLHDsa.Create(SLHDsaParameterSet.SLHDsaSha2_128f);
+using var slhDsa = SlhDsa.GenerateKey(SlhDsaAlgorithm.SlhDsaSha2_128f);
 byte[] signature = slhDsa.SignData(data);
 bool isValid = slhDsa.VerifyData(data, signature);
+#pragma warning restore SYSLIB5006
 ```
+
+In .NET 10 sind `SlhDsa` und `SlhDsaAlgorithm` experimentell. Die `#pragma`-Direktiven unterdrücken [`SYSLIB5006`](https://learn.microsoft.com/en-us/dotnet/fundamentals/syslib-diagnostics/experimental-overview) nur für dieses Beispiel.
 
 Die "f"-Varianten (fast) priorisieren Signiergeschwindigkeit; die "s"-Varianten (small) minimieren die Signaturgröße.
 
 ## Plattformanforderungen
 
-Post-Quanten-Kryptografie in .NET 10 erfordert:
-- Windows 11 oder Windows Server 2025 mit PQC-Updates
-- Linux oder macOS mit OpenSSL 3.5+
+Prüfen Sie vor dem Aufruf von `GenerateKey` die Eigenschaft `IsSupported` des jeweiligen Typs. Fehlt die Plattformunterstützung, löst `GenerateKey` eine `PlatformNotSupportedException` aus.
 
-Auf nicht unterstützten Plattformen werfen die `Create`-Methoden `PlatformNotSupportedException`.
+- Linux mit OpenSSL 3.5.0 oder höher unterstützt alle drei Beispiele.
+- Die neuesten Insider-Builds von Windows 11 unterstützen ML-KEM und ML-DSA. SLH-DSA ist unter Windows nicht verfügbar.
+- macOS unterstützt diese integrierten APIs von .NET 10 nicht.
 
 ## Hybride Ansätze
 
-Erwägen Sie während der Übergangsphase, klassische und Post-Quanten-Algorithmen zu kombinieren. Wird einer gebrochen, bietet der andere weiterhin Schutz. Das ist besonders wichtig für langlebige Zertifikate und archivierte Daten.
+Jedes Beispiel zeigt eine einzelne .NET-API. Verwenden Sie für hybride Verfahren eine gepflegte Implementierung eines Protokolls, das die Kombination der Algorithmen und die Authentifizierung der Teilnehmer festlegt.
 
-Die vollständige API-Dokumentation finden Sie unter [Post-quantum cryptography auf Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-10/overview#cryptography).
+Die [Tabellen auf Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/standard/security/cross-platform-cryptography#post-quantum-cryptography) zeigen die Plattformunterstützung für jeden Algorithmus.
