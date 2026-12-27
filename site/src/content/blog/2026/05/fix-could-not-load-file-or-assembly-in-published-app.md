@@ -13,7 +13,7 @@ tags:
   - "trimming"
 ---
 
-The fix: a `FileNotFoundException: Could not load file or assembly` after `dotnet publish` almost always means the DLL is not in the publish folder, not that the runtime cannot find it. List the publish output, locate the missing assembly by name, and treat it as a packaging bug. The four causes that cover ninety percent of real reports are a `ProjectReference` marked `Private=false`, a `PackageReference` with `PrivateAssets="all"`, trimming dropping a reflection-loaded assembly, and a self-contained vs framework-dependent publish picking the wrong RID. Set `COREHOST_TRACE=1`, run the published binary once, and the host log tells you which probing path it tried.
+Start with a clean output folder. Compare `dotnet run -c Release` with the published app. If both fail, inspect Release settings first. For a normal folder publish, check for the named DLL in the output and in `MyApp.deps.json`.
 
 ```text
 Unhandled exception. System.IO.FileNotFoundException: Could not load file or assembly 'Contoso.Shared, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null'. The system cannot find the file specified.
@@ -25,101 +25,101 @@ File name: 'Contoso.Shared, Version=1.0.0.0, Culture=neutral, PublicKeyToken=nul
    at System.Runtime.CompilerServices.TaskAwaiter.ThrowForNonSuccess(Task task)
 ```
 
-This guide is written against .NET 11 preview 4 (runtime `Microsoft.NETCore.App` 11.0.0-preview.4) and the .NET SDK 11.0.100-preview.4 on Windows, Linux, and macOS. The exception type, the four-part assembly identity in the message, and the host probing rules are unchanged since .NET Core 3.0; what changed in .NET 8 and .NET 11 was the trimmer's analyser, which now emits `IL2026` / `IL3050` warnings up front so you stop discovering this at runtime. If the message says `Could not load file or assembly` followed by `or one of its dependencies`, the dependency is the file that is missing, not the one named first. Read the second clause before you touch anything.
+On macOS arm64 with SDK 11.0.100 and runtime 11.0.0, the example below prints `Hello world` in Debug. Release omits the DLL. Removing one line fixes both Release and the published app.
 
 ## Why the runtime cannot find the assembly
 
-The .NET host (`dotnet.exe` or the apphost stub built next to your `.exe` on `dotnet publish`) loads assemblies from a fixed set of probing paths derived from your `<app>.deps.json`. It does not search `PATH`, it does not search the GAC, and it does not fall back to the bin folder of the project that built it. The paths it probes are, in order:
-
-1. The directory of the apphost (`AppContext.BaseDirectory`).
-2. The shared framework directory for framework-dependent apps (`{DOTNET_ROOT}/shared/Microsoft.NETCore.App/{version}`).
-3. The NuGet fallback folders if `useNuGet` resolution is on (development only).
-4. Anything declared in `additionalProbingPaths` inside `<app>.runtimeconfig.dev.json`, which is **not** present in a published app.
-
-When the dev machine has the assembly in the NuGet cache and the runtimeconfig points at it, `dotnet run` finds it. The published app has neither the cache nor the dev runtimeconfig, so the same call throws. The exception is the host telling you that the assembly identity in `<app>.deps.json` resolved to no file on disk.
-
-The official Microsoft Learn page [Understand dependency loading in .NET](https://learn.microsoft.com/en-us/dotnet/core/dependency-loading/overview) is the authoritative reference for the probing order; the [host tracing instructions](https://github.com/dotnet/runtime/blob/main/docs/design/features/host-tracing.md) describe how to dump the probing log to a file.
+The host uses the application's dependency manifest and the selected framework to set up [default probing](https://learn.microsoft.com/en-us/dotnet/core/dependency-loading/default-probing). If the dependency is missing from the manifest, a host trace can omit it entirely. Check whether a conditional reference, build target or package setting excluded the DLL.
 
 ## A minimal repro
 
+From an empty directory, create two projects. Run all commands from this directory.
+
+```bash
+dotnet new classlib -n Contoso.Shared -f net11.0 --no-restore
+dotnet new console -n MyApp -f net11.0 --no-restore
+```
+
+Replace the contents of the three files shown below.
+
+**`Contoso.Shared/Class1.cs`**
+
+```csharp
+namespace Contoso.Shared;
+
+public sealed class Greeter
+{
+    public string Hello(string name) => $"Hello {name}";
+}
+```
+
+**`MyApp/MyApp.csproj`**
+
 ```xml
-<!-- .NET 11, SDK 11.0.100-preview.4 -->
-<!-- src/MyApp/MyApp.csproj -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
-    <RootNamespace>MyApp</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Contoso.Shared\Contoso.Shared.csproj">
-      <Private>false</Private>
+    <ProjectReference Include="../Contoso.Shared/Contoso.Shared.csproj">
+      <Private Condition="'$(Configuration)' == 'Release'">false</Private>
     </ProjectReference>
   </ItemGroup>
 </Project>
 ```
 
+**`MyApp/Program.cs`**
+
 ```csharp
-// .NET 11, C# 14
+using System;
 using Contoso.Shared;
 
-var greeter = new Greeter();
-Console.WriteLine(greeter.Hello("world"));
+Console.WriteLine(new Greeter().Hello("world"));
 ```
 
-`dotnet run` succeeds. `dotnet publish -c Release -r win-x64 -o ./out` finishes without errors. `./out/MyApp.exe` throws `Could not load file or assembly 'Contoso.Shared'`. The `<Private>false</Private>` flag tells MSBuild not to copy `Contoso.Shared.dll` into the consumer's output, on the assumption that the GAC or some other deployment vehicle will provide it. For .NET (Core) apps there is no GAC, so the file is simply absent.
+Run the Debug app, publish a Release build to a new folder, then run that copy.
 
-This is the canonical shape of the bug: a single property somewhere in the project graph tells MSBuild not to include the DLL, and the publish step honours it. The fix is to find the property and remove it.
+```bash
+dotnet run --project MyApp -c Debug
+dotnet publish MyApp -c Release -o ./out
+dotnet ./out/MyApp.dll
+```
+
+The last command fails with `FileNotFoundException`. Check `out/` and `out/MyApp.deps.json`. Both omit `Contoso.Shared.dll`. Running `dotnet run --project MyApp -c Release` also fails. The condition makes this a configuration difference. Without the condition, Debug fails too.
 
 ## Fix 1: stop suppressing the copy
 
-Open the project file of the missing assembly's parent and look for any of these properties on the reference:
+Delete the entire `<Private ...>false</Private>` line, keeping the project reference. [Private](https://learn.microsoft.com/en-us/visualstudio/msbuild/common-msbuild-project-items#projectreference) controls the Copy Local setting. Publish again to a fresh folder so leftover files cannot hide the result.
 
-```xml
-<!-- These three lines all suppress the copy. Remove them. -->
-<ProjectReference Include="..\Contoso.Shared\Contoso.Shared.csproj">
-  <Private>false</Private>
-</ProjectReference>
-
-<Reference Include="Contoso.Shared">
-  <CopyLocal>false</CopyLocal>
-</Reference>
-
-<PackageReference Include="Some.Library" Version="1.0.0">
-  <PrivateAssets>all</PrivateAssets>
-</PackageReference>
+```bash
+dotnet publish MyApp -c Release -o ./out-fixed
+dotnet ./out-fixed/MyApp.dll
 ```
 
-`Private=false` and `CopyLocal=false` are equivalent for project and assembly references. `PrivateAssets="all"` on a `PackageReference` means the asset is consumed at build time but does not flow to the consuming project, so the DLL is omitted from `deps.json`. The legitimate use of `PrivateAssets="all"` is for analyzer, source generator, and build-task packages (where the runtime never needs the DLL). If the package is `Microsoft.Extensions.Logging.Abstractions` or anything you call at runtime, the flag is wrong. Remove it, run `dotnet publish`, and confirm the DLL now sits next to your app.
+Check that `out-fixed/Contoso.Shared.dll` exists and the command prints `Hello world`.
+
+For NuGet packages, `PrivateAssets=all` controls what flows to a parent project. The project that references the package directly still consumes its assets. Check `IncludeAssets` and `ExcludeAssets` for restrictions on `runtime` before changing anything.
 
 The MS Learn page [Controlling dependency assets](https://learn.microsoft.com/en-us/nuget/consume-packages/package-references-in-project-files#controlling-dependency-assets) lists every value that `PrivateAssets` accepts and what each one disables.
 
 ## Fix 2: turn on host tracing and read the probe log
 
-If you do not know which DLL is missing, ask the host. Set `COREHOST_TRACE=1` and `COREHOST_TRACEFILE=corehost.log` before launching the published binary:
+To inspect startup on .NET 10 or later, run the failing copy with [host tracing](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-environment-variables#dotnet_host_trace) enabled. In a separate PowerShell session, run these commands.
 
 ```powershell
-# Windows, PowerShell, .NET 11
-$env:COREHOST_TRACE = "1"
-$env:COREHOST_TRACE_VERBOSITY = "4"
-$env:COREHOST_TRACEFILE = "corehost.log"
-./out/MyApp.exe
+$env:DOTNET_HOST_TRACE = "1"
+$env:DOTNET_HOST_TRACEFILE = "host-trace.log"
+dotnet ./out/MyApp.dll
 ```
+
+In Bash, set the variables for just this command.
 
 ```bash
-# Linux / macOS, bash, .NET 11
-COREHOST_TRACE=1 COREHOST_TRACE_VERBOSITY=4 COREHOST_TRACEFILE=corehost.log ./out/MyApp
+DOTNET_HOST_TRACE=1 DOTNET_HOST_TRACEFILE=host-trace.log dotnet ./out/MyApp.dll
 ```
 
-The log is long but the section to grep for is `Attempting to load`. Each probe is recorded with the full path the host tried. The last failing probe before the exception is the answer:
-
-```text
-Attempting to load: C:\out\Contoso.Shared.dll - false
-Attempting to load: C:\out\runtimes\win-x64\lib\net11.0\Contoso.Shared.dll - false
-File [C:\out\Contoso.Shared.dll] does not exist
-```
-
-Now you know the host expected `Contoso.Shared.dll` directly under the app folder and did not find it. The fix is to make the publish output include the file at that path, not to add probing paths or load contexts.
+Look for the chosen runtime and the path to `MyApp.deps.json`. In this example the host trace contained no mention of `Contoso.Shared`. If you see the same result, compare the two manifests and the project references.
 
 ## Fix 3: when trimming silently drops the assembly
 
@@ -150,6 +150,7 @@ For an individual type, mark the method that triggers the load with `DynamicDepe
 
 ```csharp
 // .NET 11, C# 14
+using System;
 using System.Diagnostics.CodeAnalysis;
 
 public static class PluginLoader
@@ -182,7 +183,7 @@ The other RID-shaped failure is a NuGet package with native binaries that ships 
 
 ## Gotchas and lookalikes
 
-**`Could not load file or assembly 'X' or one of its dependencies`.** The named assembly is on disk. A dependency of it is not. Run `dotnet-dump analyze` or `dnSpy` against `X.dll` to read its referenced-assemblies list, or use the host trace from Fix 2 to find the second-level failure. Treating the first name as the missing file sends you in circles.
+**`Could not load file or assembly 'X' or one of its dependencies`.** The wording alone cannot tell you which DLL is missing. Check the named assembly and its dependencies.
 
 **`FileLoadException`, not `FileNotFoundException`.** A `FileLoadException: Could not load file or assembly 'X, Version=2.0.0.0'` means the file is present but the version, culture, or public key token does not match what was requested. This is an assembly binding redirect problem (common when a transitive dependency was upgraded only at the top level). The fix is to add a matching version to your top-level `PackageReference` so the resolved graph collapses to one version. The runtime no longer reads `app.config` binding redirects in .NET (Core); only the .NET Framework runtime did. If you ported from `app.config`, the redirects are now ignored and the resolved version from `deps.json` is what gets loaded.
 
@@ -190,13 +191,13 @@ The other RID-shaped failure is a NuGet package with native binaries that ships 
 
 **`BadImageFormatException`.** The file is on disk and is the right name, but it is the wrong architecture (an `x86` DLL loaded into an `x64` process, or a managed DLL loaded as a native one). Check the RID and the `Platform` of both sides. This is a sibling category, not a `FileNotFoundException` in disguise.
 
-**Single-file publish.** With `PublishSingleFile=true`, the apphost extracts bundled assemblies to a temp folder on first launch (`%TEMP%/.net/<appname>/<hash>`). If you see `FileNotFoundException` for an assembly that you can see inside the single-file bundle (`dotnet-bundle list`), the most common cause is a custom `AssemblyLoadContext.LoadFromAssemblyPath(Assembly.GetExecutingAssembly().Location)` call. `Assembly.Location` is empty for single-file bundles in .NET 6+, so the path argument is wrong. Switch to `AppContext.BaseDirectory`, or use `Assembly.LoadFromAssemblyName` and let the host resolve the bundled file.
+**Single-file publish.** Bundled managed assemblies normally load from the bundle. An empty `Assembly.Location` can be expected here. For files you deploy alongside the app, use `AppContext.BaseDirectory`.
 
 **ASP.NET Core deployment to IIS.** If publish ships the file but IIS still throws, check that the app pool's `Identity` has read access to the publish folder and that `aspnetcorev2.dll` is the current version (`%programfiles%\IIS\Asp.Net Core Module\V2\aspnetcorev2.dll`). A stale ANCM picks up an old `deps.json`. This is a deployment problem, not a build one.
 
 **Plugin / dynamic load contexts.** If you load plugins via `AssemblyLoadContext`, the plugin context does not inherit the default context's assemblies. A plugin that calls `Newtonsoft.Json` needs its own `Newtonsoft.Json.dll` next to the plugin, or an `AssemblyDependencyResolver` constructed from the plugin's path. The same shape as Fix 1, but the surface is the plugin folder, not the app folder. The MS Learn walkthrough at [Create a .NET application with plugins](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support) shows the resolver pattern end to end.
 
-**The build copied it, the publish did not.** Publish runs a different set of MSBuild targets than build (`ComputeFilesToPublish` instead of `BuiltProjectOutputGroup`). A `<Content Include="Foo.dll" CopyToOutputDirectory="PreserveNewest" />` puts the file in `bin/`, but only `<None Include="Foo.dll"><Pack>true</Pack><CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory></None>` (or `<Content>` with the publish flag) puts it in the publish folder. If the DLL appears in `bin/Release/net11.0/` but not in `bin/Release/net11.0/publish/`, this is the cause.
+**The build copied it, the publish did not.** For content files, check the evaluated `CopyToPublishDirectory` setting. Set it explicitly if needed, for example `<None Update="settings.json" CopyToPublishDirectory="PreserveNewest" />`.
 
 ## Related
 
@@ -209,7 +210,7 @@ The other RID-shaped failure is a NuGet package with native binaries that ships 
 ## Sources
 
 - [Understand dependency loading in .NET](https://learn.microsoft.com/en-us/dotnet/core/dependency-loading/overview) (MS Learn)
-- [Host tracing in the .NET runtime host](https://github.com/dotnet/runtime/blob/main/docs/design/features/host-tracing.md) (`dotnet/runtime`)
+- [Host tracing in the .NET runtime host](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-environment-variables#dotnet_host_trace) (Microsoft Learn)
 - [Controlling dependency assets with PackageReference](https://learn.microsoft.com/en-us/nuget/consume-packages/package-references-in-project-files#controlling-dependency-assets) (MS Learn)
 - [Prepare .NET libraries for trimming](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/prepare-libraries-for-trimming) (MS Learn)
 - [`DynamicDependencyAttribute` API reference](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.codeanalysis.dynamicdependencyattribute) (MS Learn)
