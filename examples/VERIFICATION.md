@@ -1,4 +1,30 @@
-# Verification record — November 2, 2026
+# Example verification
+
+## December 27, 2026 — framework-dependent .NET downloads
+
+On macOS 27 arm64, each test used a fresh extraction of the ZIP built from the manifest. Each SDK had its own runtime root and local package cache. `dotnet --list-sdks` and `dotnet --list-runtimes` showed only the versions below in their respective roots. Host traces confirmed which runtime started the applications.
+
+| SDK | Microsoft.NETCore.App | Results |
+| --- | --- | --- |
+| 10.0.302 | 10.0.10 | All three console checks passed. Windows cross-build passed. |
+| 11.0.100 | 11.0.0 | All three console checks passed. Windows cross-build passed. |
+
+Commands run from each extracted directory with each SDK
+
+| Directory | Command |
+| --- | --- |
+| `unsafe-accessor` | `dotnet run -c Release` |
+| `unsafe-accessor-benchmarks` | `dotnet run -c Release -- --verify` |
+| `generic-type-definition-benchmarks` | `dotnet run -c Release -f net8.0 -- --verify` |
+| `windows-screenshot` | `dotnet build -c Release` |
+
+Both benchmark projects passed `dotnet restore --locked-mode`. The generic benchmark ran one case with `dotnet run -c Release -f net8.0 -- --job Dry --filter '*'` on both runtimes. The SDK warned that the historical .NET 7 target is out of support. No .NET 7 versus .NET 8 comparison was run in these environments.
+
+The access benchmark ran five cases with `dotnet run -c Release -- --job Dry --filter '*'` on 10.0.10. On 11.0.0 the same command failed validation in BenchmarkDotNet 0.15.8 with `GetRuntimeVersion not implemented for NotRecognized`. Adding `--inProcess` to that command ran all five cases on both runtimes. These are execution checks only.
+
+The projects retained their original targets. The Windows project produced a `net8.0-windows` build with each SDK. Windows execution, screen capture and Native AOT were outside these local checks. The JSON and process downloads each contain their own verification record.
+
+## November 2, 2026 — original checks
 
 Executed locally on macOS arm64. These checks establish the listed behavior, not universal performance or platform coverage.
 

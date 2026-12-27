@@ -1,6 +1,6 @@
 # UnsafeAccessor member access
 
-Requires the .NET 8 runtime, with the .NET 8 SDK or a newer SDK. Installing only a newer major runtime does not satisfy a `net8.0` application's default runtime requirement. From this folder:
+Use the .NET 8, 10 or 11 SDK. This project targets `net8.0`. If .NET 8 is absent, it runs on the next higher installed major runtime. To check .NET 8 behavior specifically, install the .NET 8 runtime. Run this command from the extracted folder.
 
 ```sh
 dotnet run -c Release

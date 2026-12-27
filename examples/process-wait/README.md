@@ -1,6 +1,6 @@
 # Waiting for a child process in C#
 
-Requires the .NET 10 SDK. The project targets .NET 8 and .NET 10; install the .NET 8 runtime as well to execute that target. A newer major runtime alone does not satisfy a `net8.0` application's default runtime requirement. From this folder:
+Use the .NET 10 or 11 SDK for both commands. The `-f` option selects the build target. If its runtime is missing, the executable uses the next higher installed major runtime. With only .NET 11 installed, both builds run on .NET 11. Install the .NET 8 runtime to test .NET 8 behavior specifically.
 
 ```sh
 dotnet run -c Release -f net10.0

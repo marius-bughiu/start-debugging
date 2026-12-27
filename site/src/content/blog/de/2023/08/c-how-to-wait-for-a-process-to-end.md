@@ -17,7 +17,7 @@ Mit `process.WaitForExit()` blockieren Sie den aktuellen Thread, bis ein gestart
 
 ## Das vollständige Beispiel ausführen
 
-[Das ausführbare process-wait-Projekt herunterladen](/examples/process-wait.zip). Entpacken Sie es und führen Sie im Projektordner mit dem .NET-10-SDK diese Befehle aus. Der .NET-8-Befehl benötigt außerdem die .NET-8-Runtime:
+[Das ausführbare process-wait-Projekt herunterladen](/examples/process-wait.zip). Entpacken Sie die ZIP-Datei und führen Sie beide Befehle im Projektordner mit dem .NET 10- oder .NET 11-SDK aus. Jede Variante verwendet die Ziellaufzeit, sofern sie verfügbar ist, sonst die nächsthöhere installierte Hauptversion. Installieren Sie die .NET 8-Runtime, wenn Sie gezielt das Verhalten von .NET 8 testen möchten.
 
 ```sh
 dotnet run -c Release -f net10.0

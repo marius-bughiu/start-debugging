@@ -1,4 +1,26 @@
-# Verification — November 2, 2026
+# System.Text.Json verification
+
+## December 27, 2026 — runtime fallback
+
+Each test used the extracted ZIP on macOS 27 arm64. `dotnet --list-sdks` and `dotnet --list-runtimes` showed a single major version per root. Host traces confirmed each runtime.
+
+| SDK | Microsoft.NETCore.App | Result |
+| --- | --- | --- |
+| 10.0.302 | 10.0.10 | Both build targets passed with reflection defaults disabled and enabled. |
+| 11.0.100 | 11.0.0 | Both build targets passed with reflection defaults disabled and enabled. |
+
+All four commands ended with `All checks passed.` on each runtime.
+
+```sh
+dotnet run -c Release
+dotnet run -c Release --property:JsonSerializerIsReflectionEnabledByDefault=true
+dotnet run -c Release --property:ExampleTargetFramework=net10.0
+dotnet run -c Release --property:ExampleTargetFramework=net10.0 --property:JsonSerializerIsReflectionEnabledByDefault=true
+```
+
+These are framework-dependent runs of the `net8.0` and `net10.0` builds. Neither environment contained .NET 8. Native AOT was last tested with the original project in November.
+
+## November 2, 2026 — original project before runtime fallback
 
 All executions below ran locally on macOS arm64. There are no project package dependencies.
 
@@ -27,7 +49,7 @@ dotnet publish -c Release -r osx-arm64 --property:PublishAot=true -o ./publish
 
 For the local checks, `UseSharedCompilation=false` and `NuGetAudit=false` were also passed, package sources were cleared, and cached Microsoft toolchain packages were used for Native AOT. Those settings isolate the checks; the project does not require them. The runtime configuration files confirmed `Microsoft.NETCore.App` 8.0.0 and 10.0.0 target requirements, respectively; execution used the installed patch runtimes listed above.
 
-## Reflection-disabled output
+### Reflection-disabled output
 
 ```text
 Reflection enabled: False
@@ -48,13 +70,13 @@ All checks passed.
 
 The native binary printed this same output and exited with code 0. The enabled runs instead report `Reflection enabled: True`, a passing default serialization, and `Populate missing resolver: reflection resolver`.
 
-## Warnings and limits
+### Warnings and limits
 
 Native AOT publishing retained `IL2026` and `IL3050` warnings for the deliberately exercised reflection-sensitive overloads. These include the options-taking serialization overloads, even where an explicit generated resolver is supplied, and `MakeReadOnly(bool)`. The macOS linker also reported that `-ld_classic` is no longer supported and was ignored. No warning was suppressed. The direct generated `JsonTypeInfo<Widget>` path is the simpler application example; this full harness also demonstrates failures and alternative overloads.
 
 This was not a performance or binary-size measurement. Successful execution covers these fixed inputs on macOS arm64; it does not establish warning-free Native AOT compatibility for every model, library, or platform. No Windows or Linux native binary was executed.
 
-## Verified source hashes
+## Verified source hashes for the December checks
 
 - `Program.cs` SHA-256: `45b27efdc7522ebeab104e15f5dc055434e54b6c4178f8155c8e3252be08b587`
-- `SystemTextJsonOptions.csproj` SHA-256: `a02d93486af1d2c0ccacb7d8f6b9ce9e09973bc0ca3e1d972d09453c88cd9d05`
+- `SystemTextJsonOptions.csproj` SHA-256: `f008d0b411b07232c7f9d5059c0ff38558caebfcc34863bc367e5df3f3bea0e1`
