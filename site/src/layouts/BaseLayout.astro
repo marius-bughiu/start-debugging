@@ -312,20 +312,31 @@ const navigation = [
           });
         }, true);
 
-        // Newsletter submission intent: the cross-origin Buttondown response
-        // is not visible here, so this is not a confirmed subscription.
-        document.addEventListener('submit', function (e) {
-          var f = e.target instanceof HTMLFormElement ? e.target : null;
-          if (!f) return;
-          var action = (f.getAttribute('action') || '').toLowerCase();
-          if (action.indexOf('buttondown.com') === -1) return;
+        // The native form target opens Buttondown. Its response is cross-origin,
+        // so count only intent and keep retries available after a double tap.
+        var newsletterAttempts = new WeakMap();
+        document.addEventListener('input', function (e) {
+          if (e.target instanceof HTMLInputElement && e.target.type === 'email') {
+            newsletterAttempts.delete(e.target.form);
+          }
+        });
+        window.addEventListener('submit', function (e) {
+          var f = e.target;
+          if (e.defaultPrevented || !(f instanceof HTMLFormElement) || !f.hasAttribute('data-newsletter')) return;
+          var now = performance.now();
+          var previous = newsletterAttempts.get(f);
+          if (previous !== undefined && now - previous < 1000) {
+            e.preventDefault();
+            return;
+          }
+          newsletterAttempts.set(f, now);
           var tagInput = f.querySelector('input[name="tag"]');
           var placement = tagInput && tagInput.value ? tagInput.value : 'unknown';
           track('newsletter_submit', {
             placement: placement,
             page_path: location.pathname,
           });
-        }, true);
+        });
 
         // Outbound clicks: any external <a> not on startdebugging.net.
         document.addEventListener('click', function (e) {
@@ -618,7 +629,7 @@ const navigation = [
           action="https://buttondown.com/api/emails/embed-subscribe/startdebugging"
           method="post"
           target="popupwindow"
-          onsubmit="window.open('https://buttondown.com/startdebugging', 'popupwindow');"
+          data-newsletter
         >
           <label class="sr-only" for="footer-newsletter-email">{t("subscribe.email", lang)}</label>
           <input

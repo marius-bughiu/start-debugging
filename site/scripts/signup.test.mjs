@@ -5,8 +5,8 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 
-// Build a post with all five translations and a newer English post. No browser
-// scripts run and no form is submitted, even when the real templates are used.
+// Build a post with all five translations and a newer English post. Tests never
+// submit a form or load external resources.
 const site = fileURLToPath(new URL("../", import.meta.url));
 const article = "2026/10/yield-return-iterator-vs-returning-a-list-in-csharp";
 const recent = "2026/12/why-xmlwriter-changes-n-to-r-n-in-csharp";
@@ -38,6 +38,51 @@ before(async () => {
 
 const read = (file) => readFileSync(path.join(tmp, "dist", file), "utf8");
 const page = (url) => new JSDOM(read(url + "index.html"), { url: origin + url }).window.document;
+
+test("newsletter intent counts one rapid attempt and permits corrections and retries", () => {
+  const route = "/" + article + "/";
+  const { window } = new JSDOM(read(route + "index.html"), {
+    url: origin + route, runScripts: "outside-only",
+  });
+  try {
+    const { document } = window;
+    const events = [];
+    window.gtag = (_, name, params) => {
+      if (name === "newsletter_submit") events.push({ ...params });
+    };
+    let now = 0;
+    window.performance.now = () => now;
+    // Run only the site's inline listener. dispatchEvent exercises cancellation
+    // without invoking a browser's form submission or popup behavior.
+    const script = [...document.head.querySelectorAll("script:not([src])")]
+      .find(s => s.textContent.includes("'newsletter_submit'"));
+    assert.ok(script, "missing newsletter listener");
+    window.eval(script.textContent);
+    const [inline, footer] = document.forms;
+    const submit = form => form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+    footer.elements.email.value = "reader@example.invalid";
+    inline.elements.email.value = "reader@example.invalid";
+    inline.addEventListener("submit", event => event.preventDefault(), { once: true });
+    assert.equal(submit(inline), false);
+    assert.equal(events.length, 0);
+    assert.equal(submit(inline), true);
+    now += 100;
+    assert.equal(submit(inline), false);
+    assert.deepEqual(events, [{ placement: "post:" + article, page_path: route }]);
+    assert.equal(submit(footer), true);
+    assert.equal(submit(inline), false);
+    inline.elements.email.value = "corrected@example.invalid";
+    inline.elements.email.dispatchEvent(new window.Event("input", { bubbles: true }));
+    assert.equal(submit(inline), true);
+    now += 1500;
+    assert.equal(submit(inline), true);
+    assert.deepEqual(events.map(e => e.placement), [
+      "post:" + article, "footer", "post:" + article, "post:" + article,
+    ]);
+  } finally {
+    window.close();
+  }
+});
 
 for (const [lang, [english, pending, plan]] of Object.entries(locales)) {
   const prefix = prefixFor(lang);
@@ -87,6 +132,8 @@ for (const [lang, [english, pending, plan]] of Object.entries(locales)) {
       assert.equal(form.action, "https://buttondown.com/api/emails/embed-subscribe/startdebugging");
       assert.equal(form.method, "post");
       assert.equal(form.target, "popupwindow");
+      assert.equal(form.hasAttribute("onsubmit"), false);
+      assert.ok(form.hasAttribute("data-newsletter"));
       const input = form.querySelector('input[type="email"][name="email"][required]');
       assert.equal(input.labels[0].textContent, copy["subscribe.email"]);
       assert.equal(form.querySelector("button").textContent, copy["subscribe.submit"]);
