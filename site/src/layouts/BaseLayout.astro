@@ -207,7 +207,7 @@ const navigation = [
     <ThemeInit />
     <title>{title}</title>
     {description ? <meta name="description" content={description} /> : null}
-    <link rel="icon" type="image/jpeg" href={`${baseUrl}brand-logo.ico`} />
+    <link rel="icon" type="image/png" sizes="48x48" href={`${baseUrl}favicon.png`} />
     <link rel="canonical" href={canonical} />
     <link rel="alternate" type="application/rss+xml" title={`${siteName} (${t("nav.rss", lang)})`} href={new URL(rssUrl, siteUrl).href} />
     {/* Cross-locale RSS alternates for feed-reader discovery. We deliberately
