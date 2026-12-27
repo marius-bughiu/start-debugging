@@ -44,10 +44,10 @@ All three collapse onto the same destination, so the mapping tables below apply 
 | Banner | `MTAdView` or custom renderer | `<admob:BannerAd />` control | high |
 | Full-screen ads | Static methods + static events on one object | `IInterstitialAdService`, `IRewardedAdService`, `IAppOpenAdService` | high |
 | Ad lifecycle | Global events shared by every ad | Per-ad instances via `CreateAd()` with their own events | high |
-| Platform init | `MobileAds.Initialize(this)` in `MainActivity` | Nothing on Android; one `MobileAds.SharedInstance.Start` call on iOS | medium |
+| Platform init | `MobileAds.Initialize(this)` in `MainActivity` | Plugin.AdMob 10.0.130 and 11.0.0 start the SDK on both platforms | medium |
 | Renderers | `ExportRenderer` + `ViewRenderer` per platform | Deleted — the plugin registers its own handlers | medium |
 | Consent (UMP) | Licensed feature or hand-rolled | Automatic on startup, free | medium |
-| Minimum OS | Whatever Xamarin allowed | Android **23**, iOS **15.0** | medium |
+| Minimum OS | Whatever Xamarin allowed | Android **API 24**, iOS **15.0** for the two releases in Step 2 | medium |
 | Windows / Mac Catalyst | Not applicable | Compiles and runs; ad calls are no-ops | low |
 
 ## Step 1 — Delete the old ads layer
@@ -83,17 +83,27 @@ public class AdMobViewRenderer : ViewRenderer<AdMobView, AdView>
 MobileAds.Initialize(this);
 ```
 
-Android needs no initialization call at all with the plugin — `UseAdMob()` covers it. On iOS you keep exactly one line, which we'll add back in Step 3.
+Remove the old iOS `MobileAds.SharedInstance.Start(...)` call from `AppDelegate.cs` too. In the two releases below, the plugin starts the SDK on both platforms when consent allows requests.
 
 Keep your `AndroidManifest.xml` `APPLICATION_ID` meta-data and your `Info.plist` `GADApplicationIdentifier`. Those are the same values in MAUI, and re-typing them is how people end up shipping Google's test app ID.
 
 ## Step 2 — Install and register
 
+From your app's project directory, run the command for its target framework. The links go to the setup instructions at the exact source revision of each package.
+
+**[Plugin.AdMob 10.0.130 for .NET 10](https://github.com/marius-bughiu/Plugin.AdMob/blob/b01faaab1e633921d4d7141a701b80faff4bb16c/docs/Setup.md)** requires `Microsoft.Maui.Controls` 10.0.130 or later.
+
 ```bash
-dotnet add package Plugin.AdMob
+dotnet add package Plugin.AdMob --version 10.0.130
 ```
 
-The package version tracks the MAUI version it targets — `10.0.90` targets MAUI 10.0.90 — so match the major to your MAUI version rather than looking for a "3.x" successor. (The scheme changed after `3.0.3`; the 10.x numbers are newer, not older.)
+**[Plugin.AdMob 11.0.0 for .NET 11](https://github.com/marius-bughiu/Plugin.AdMob/blob/1efa92e2db8a73e2119ce334148a4e3bc604f07b/docs/Setup.md)** requires `Microsoft.Maui.Controls` 11.0.0 or later.
+
+```bash
+dotnet add package Plugin.AdMob --version 11.0.0
+```
+
+If you're migrating an older project, check its `Microsoft.Maui.Controls` reference, including any `$(MauiVersion)` property. A lower version than the package requires can cause a `NU1605` downgrade error. If you stay on another Plugin.AdMob release, check its own platform requirements.
 
 Register it in `MauiProgram.cs`. This one call registers every ad-view handler plus `IInterstitialAdService`, `IRewardedAdService`, `IAppOpenAdService`, and `IAdConsentService` in the container:
 
@@ -114,49 +124,24 @@ public static class MauiProgram
 }
 ```
 
-If your MAUI head targets Windows as well, scope the package reference so restore doesn't trip over the mobile-only targets:
-
-```xml
-<ItemGroup Condition="'$(TargetFramework)' == 'net10.0-android' Or '$(TargetFramework)' == 'net10.0-ios'">
-  <PackageReference Include="Plugin.AdMob" Version="10.0.90" />
-</ItemGroup>
-```
+Both packages include Windows and Mac Catalyst assemblies, so keep the package reference available to shared startup code on those targets too. Ads display only on Android and iOS.
 
 ## Step 3 — Platform configuration
 
-Two values are non-negotiable and are the most common cause of "it built, it runs, no ads":
+Update the minimum versions in the app's `.csproj`. Keep any higher minimums your project already requires. Matching on the platform avoids leaving a `net10.0-android` condition behind when you switch to .NET 11.
 
 ```xml
-<PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-android'">
-    <SupportedOSPlatformVersion>23.0</SupportedOSPlatformVersion>
+<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
 </PropertyGroup>
-<PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-ios'">
+<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
     <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
 </PropertyGroup>
 ```
 
-Xamarin.Forms projects routinely sat at API 21 and iOS 11. Google Play Services requires Android 23 — below it you get manifest-merger errors on .NET 10 — and the Google Mobile Ads SDK requires iOS 15, below which `MobileAds.SharedInstance.Start(...)` can throw a `NullReferenceException` on a physical device. Add the matching `MinimumOSVersion` key to `Info.plist` too, or Release builds fail.
+On Android the Next-Gen SDK depends on AndroidX WebKit, which requires API 24. Remove any `com.google.android.gms.ads.AdActivity` entry from the old manifest. The SDK declares its own activity. Keep the app ID inside `<application>` and check for the `INTERNET` and `ACCESS_NETWORK_STATE` permissions.
 
-Your Android manifest needs the `AdActivity` entry alongside the app ID you kept from Step 1:
-
-```xml
-<activity android:name="com.google.android.gms.ads.AdActivity"
-          android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"
-          android:theme="@android:style/Theme.Translucent" />
-```
-
-On iOS, put the SDK start call in `AppDelegate.cs` — this is the one piece of platform code that survives the migration:
-
-```cs
-protected override MauiApp CreateMauiApp()
-{
-    var app = MauiProgram.CreateMauiApp();
-    Google.MobileAds.MobileAds.SharedInstance.Start(completionHandler: null);
-    return app;
-}
-```
-
-iOS also needs a Swift-linking MSBuild target in the app `.csproj` — new since plugin 2.0.0, and there's no Xamarin equivalent to migrate, so copy it verbatim from the [Setup docs](https://github.com/marius-bughiu/Plugin.AdMob/blob/main/docs/Setup.md). Without it the native link step fails with unresolved Swift symbols.
+On iOS, set `MinimumOSVersion` in `Info.plist` to match your deployment minimum and add the Swift-linking target to the app's `.csproj`. The iOS section of each setup guide in Step 2 includes that target.
 
 ## Step 4 — Banner ads
 
@@ -454,7 +439,7 @@ With that set, every request routes to Google's test units and you can omit `AdU
 
 - [ ] Old packages gone from the `.csproj` — no `MarcTron.*`, no `Xamarin.GooglePlayServices.*`, no `Xamarin.Google.iOS.MobileAds`.
 - [ ] Renderers and `ExportRenderer` attributes deleted; nothing references `Xamarin.Forms.Platform.*`.
-- [ ] `SupportedOSPlatformVersion` at 23.0 (Android) and 15.0 (iOS), plus `MinimumOSVersion` in `Info.plist`.
+- [ ] For Plugin.AdMob 10.0.130 or 11.0.0, `SupportedOSPlatformVersion` at least 24.0 (Android) and 15.0 (iOS), with a matching iOS `MinimumOSVersion` in `Info.plist`.
 - [ ] App ID carried over correctly — the manifest `meta-data` and `GADApplicationIdentifier` are yours, not Google's test ID.
 - [ ] Consent messages configured in AdMob's *Privacy & messaging*, tested with `Geography = Eea` on a real device.
 - [ ] `AdConfig.UseTestAdUnitIds` behind `#if DEBUG`, debug consent settings removed.
@@ -470,7 +455,7 @@ With that set, every request routes to Google's test units and you can omit `AdU
 - **`IsInterstitialLoaded()` won't compile.** It's a property now: `IsAdLoaded`. Same for rewarded.
 - **Your banner leaves a gap.** Xamarin layouts reserved banner height unconditionally because there was no load event. Bind visibility to `OnAdLoaded` / `IsLoaded` instead.
 - **Constructor injection throws on a page you didn't register.** Pages resolving `IInterstitialAdService` must be in the container. Register them, or use `IPlatformApplication.Current.Services.GetRequiredService<T>()` while you finish the port.
-- **Version numbers look like they went backwards.** `10.0.90` is newer than `3.0.3`; the scheme now tracks the targeted MAUI version.
+- **Restore picked the wrong major version.** Check the app's target frameworks and pin the corresponding package from Step 2.
 
 ### Read next
 
