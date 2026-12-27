@@ -170,7 +170,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - Fix: Claude Code stops at launch with a multi-value `--allowedTools` or `--tools` list after 2.1.333 → slug: 2026/12/fix-claude-code-was-read-as-a-value-of-allowedtools-not-as-a-prompt
 - Fix: sandboxed `git clone` or `git init` fails with "Operation not permitted" in Claude Code on macOS (`sandbox.allowNewRepositories`) (skipped: same intent as 2026/12/claude-code-2-1-346-sandbox-allownewrepositories-git-clone-on-macos, which covers the error, the cause and the setting's limits)
 - Fix: Claude Code sandbox on Linux breaks after 2.1.346 starts preferring the system `bwrap` and `socat` (`sandbox.bwrapPath`, `sandbox.socatPath`) → slug: 2026/12/fix-claude-code-linux-sandbox-uses-system-bwrap-and-socat
-- Fix: requests to `claude-sonnet-4-5` fail after Anthropic retired it on 2026-11-30
+- Fix: requests to `claude-sonnet-4-5` fail after Anthropic retired it on 2026-11-30 → slug: 2026/12/fix-claude-sonnet-4-5-was-not-found-retired
 
 ## Vs / comparison
 
