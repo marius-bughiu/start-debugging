@@ -2,6 +2,7 @@
 title: "How to write a custom JsonConverter in System.Text.Json"
 description: "A complete guide to writing custom JsonConverter<T> for System.Text.Json in .NET 11: when you actually need one, how to navigate Utf8JsonReader correctly, how to handle generics with JsonConverterFactory, and how to stay AOT-friendly."
 pubDate: 2026-04-25
+updatedDate: 2026-12-27
 tags:
   - "csharp"
   - "dotnet"
@@ -60,14 +61,14 @@ public abstract class JsonConverter<T> : JsonConverter
         T value,
         JsonSerializerOptions options) => throw new NotSupportedException();
 
-    public virtual bool HandleNull => false;
+    public virtual bool HandleNull { get; }
 }
 ```
 
 Two things in this signature are easy to get wrong:
 
 1. `Read` receives `Utf8JsonReader` by `ref`. The reader is a mutable struct that owns the cursor. If you pass it to a helper method, pass it by `ref` too, otherwise the caller's cursor will not advance and you will read the same token forever.
-2. `HandleNull` defaults to `false`, which means the serializer will return `default(T)` for JSON `null` and never call your converter. If you need to map `null` to a non-default value (or distinguish "absent" from "null"), set `HandleNull => true` and check `reader.TokenType == JsonTokenType.Null` yourself.
+2. By default, the serializer [handles `null` itself](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/converters-how-to#handle-null-values) when reading or writing reference types and nullable value types (`Nullable<T>`). For a non-nullable value type, it passes `JsonTokenType.Null` to `Read`.
 
 The full contract is documented in the official MS Learn page on [writing custom converters](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/converters-how-to). The rest of this post is the practical version.
 
@@ -148,6 +149,35 @@ A few details worth calling out:
 - `reader.GetString()` materializes a managed `string`. If you are deserializing millions of records and the parsed value is short-lived, prefer `reader.ValueSpan` (UTF-8 bytes) plus `Utf8Parser` to avoid the allocation.
 - `writer.WriteStringValue(ReadOnlySpan<char>)` UTF-8 encodes directly into the writer's pooled buffer. There is no intermediate `string`. That overload, plus `WriteStringValue(ReadOnlySpan<byte> utf8)`, is the cheap path.
 - `JsonException` is the canonical "the data is wrong" exception. The serializer wraps it with line and position info before it reaches the caller, so you do not need to add any.
+
+### What happens when the price is null?
+
+Put both types above in `Money.cs`, with the `using` directives at the top. Try this `Program.cs` in a .NET 10 or 11 console app.
+
+```csharp
+using System.Text.Json;
+
+var options = new JsonSerializerOptions();
+options.Converters.Add(new MoneyJsonConverter());
+
+var price = JsonSerializer.Deserialize<Money?>("null", options);
+Console.WriteLine(price is null); // True
+
+try
+{
+    JsonSerializer.Deserialize<Money>("null", options);
+}
+catch (JsonException ex)
+{
+    Console.WriteLine(ex.Message);
+}
+```
+
+For `Money?`, the serializer returns `null` without calling `MoneyJsonConverter`. For `Money`, `Read` gets `JsonTokenType.Null` and throws a `JsonException` because it expects a string. The `catch` block prints `Expected string for Money, got Null.`
+
+To reject `null` even for `Money?`, register a converter derived from `JsonConverter<Money?>`. Add `public override bool HandleNull => true;` and check for `JsonTokenType.Null` in `Read` and `value is null` in `Write`. The converter for `Money` above needs no such override.
+
+What if the property is missing? Given `public Money Price { get; set; }`, `{}` leaves `Price` at `default(Money)` because there is no token for the converter to read. `{"Price":null}` triggers the same exception as above.
 
 ## Reading correctly: cursor discipline
 

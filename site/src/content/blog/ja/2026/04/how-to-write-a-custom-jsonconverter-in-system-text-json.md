@@ -2,6 +2,7 @@
 title: "System.Text.Json でカスタム JsonConverter を書く方法"
 description: ".NET 11 における System.Text.Json 用のカスタム JsonConverter<T> の完全ガイドです。本当に必要となる場面、Utf8JsonReader を正しく進める方法、JsonConverterFactory によるジェネリクスの扱い、そして AOT に優しい実装方法までを解説します。"
 pubDate: 2026-04-25
+updatedDate: 2026-12-27
 tags:
   - "csharp"
   - "dotnet"
@@ -64,14 +65,14 @@ public abstract class JsonConverter<T> : JsonConverter
         T value,
         JsonSerializerOptions options) => throw new NotSupportedException();
 
-    public virtual bool HandleNull => false;
+    public virtual bool HandleNull { get; }
 }
 ```
 
 このシグネチャで間違いやすいポイントが 2 つあります。
 
 1. `Read` は `Utf8JsonReader` を `ref` で受け取ります。リーダーはカーソルを保持するミュータブルな構造体です。ヘルパーメソッドに渡す場合も `ref` で渡してください。そうしないと呼び出し側のカーソルが進まず、同じトークンを永遠に読み続けることになります。
-2. `HandleNull` は既定で `false` であり、これは JSON の `null` に対してシリアライザーが `default(T)` を返してコンバーターを呼び出さないことを意味します。`null` を非デフォルト値にマップしたい場合 (あるいは "存在しない" と "null" を区別したい場合)、`HandleNull => true` を設定して自分で `reader.TokenType == JsonTokenType.Null` をチェックしてください。
+2. 参照型と null 許容値型 (`Nullable<T>`) では、既定で読み書きのどちらでも[シリアライザー自身が `null` を処理します](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/converters-how-to#handle-null-values)。null 非許容値型の場合は、`Read` に `JsonTokenType.Null` を渡します。
 
 完全な契約は、[カスタムコンバーターの書き方](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/converters-how-to)に関する公式 MS Learn ページに記載されています。本記事の残りはその実践版です。
 
@@ -152,6 +153,35 @@ public sealed class MoneyJsonConverter : JsonConverter<Money>
 - `reader.GetString()` はマネージド `string` をマテリアライズします。何百万件ものレコードをデシリアライズしていて、解析後の値が短命であるなら、割り当てを避けるため `reader.ValueSpan` (UTF-8 バイト) と `Utf8Parser` の組み合わせを使ってください。
 - `writer.WriteStringValue(ReadOnlySpan<char>)` は writer のプールされたバッファに直接 UTF-8 エンコードします。中間の `string` はありません。このオーバーロードと `WriteStringValue(ReadOnlySpan<byte> utf8)` が安価な経路です。
 - `JsonException` は "データが間違っている" ことを表す標準的な例外です。シリアライザーは呼び出し元に届く前に行と位置の情報をラップしてくれるので、自分で追加する必要はありません。
+
+### 価格が null の場合はどうなる？
+
+上の 2 つの型を `Money.cs` にまとめ、`using` ディレクティブをファイルの先頭に置きます。.NET 10 または 11 のコンソールアプリで、次の `Program.cs` を実行してみてください。
+
+```csharp
+using System.Text.Json;
+
+var options = new JsonSerializerOptions();
+options.Converters.Add(new MoneyJsonConverter());
+
+var price = JsonSerializer.Deserialize<Money?>("null", options);
+Console.WriteLine(price is null); // True
+
+try
+{
+    JsonSerializer.Deserialize<Money>("null", options);
+}
+catch (JsonException ex)
+{
+    Console.WriteLine(ex.Message);
+}
+```
+
+`Money?` の場合、シリアライザーは `MoneyJsonConverter` を呼び出さずに `null` を返します。`Money` の場合、`Read` は文字列を想定しているため、`JsonTokenType.Null` を受け取ると `JsonException` をスローします。`catch` ブロックの出力は `Expected string for Money, got Null.` です。
+
+`Money?` でも `null` を拒否したい場合は、`JsonConverter<Money?>` を継承したコンバーターを登録します。そのクラスに `public override bool HandleNull => true;` を追加し、`Read` ではトークンが `JsonTokenType.Null` かどうかを、`Write` では `value is null` をチェックします。上の `Money` 用のコンバーターでは `HandleNull` をオーバーライドする必要はありません。
+
+では、プロパティ自体がない場合はどうでしょうか。`public Money Price { get; set; }` と宣言した場合、`{}` にはコンバーターが読み取るトークンがないため、`Price` は `default(Money)` のままです。`{"Price":null}` では上と同じ例外が発生します。
 
 ## 正しく読む: カーソルの規律
 

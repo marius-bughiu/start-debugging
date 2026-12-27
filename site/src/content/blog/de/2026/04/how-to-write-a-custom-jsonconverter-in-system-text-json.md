@@ -2,6 +2,7 @@
 title: "So schreiben Sie einen benutzerdefinierten JsonConverter in System.Text.Json"
 description: "Eine vollständige Anleitung zum Schreiben eines benutzerdefinierten JsonConverter<T> für System.Text.Json in .NET 11: wann Sie ihn wirklich brauchen, wie Sie Utf8JsonReader korrekt navigieren, wie Sie generische Typen mit JsonConverterFactory behandeln und wie Sie AOT-freundlich bleiben."
 pubDate: 2026-04-25
+updatedDate: 2026-12-27
 tags:
   - "csharp"
   - "dotnet"
@@ -64,14 +65,14 @@ public abstract class JsonConverter<T> : JsonConverter
         T value,
         JsonSerializerOptions options) => throw new NotSupportedException();
 
-    public virtual bool HandleNull => false;
+    public virtual bool HandleNull { get; }
 }
 ```
 
 Zwei Dinge in dieser Signatur kann man leicht falsch machen:
 
 1. `Read` erhält `Utf8JsonReader` per `ref`. Der Reader ist ein veränderlicher Struct, der den Cursor besitzt. Wenn Sie ihn an eine Hilfsmethode übergeben, übergeben Sie ihn ebenfalls per `ref`, sonst wird der Cursor des Aufrufers nicht weiterrücken und Sie lesen ewig dasselbe Token.
-2. `HandleNull` ist standardmäßig `false`, was bedeutet, dass der Serialisierer für JSON-`null` `default(T)` zurückgibt und Ihren Konverter nie aufruft. Wenn Sie `null` auf einen Nicht-Default-Wert abbilden müssen (oder zwischen "fehlend" und "null" unterscheiden), setzen Sie `HandleNull => true` und prüfen Sie selbst `reader.TokenType == JsonTokenType.Null`.
+2. Bei Referenztypen und Werttypen, die `null` zulassen (`Nullable<T>`), [behandelt der Serialisierer `null` standardmäßig selbst](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/converters-how-to#handle-null-values), sowohl beim Lesen als auch beim Schreiben. Bei einem Werttyp, der kein `null` zulässt, übergibt er `JsonTokenType.Null` an `Read`.
 
 Der vollständige Vertrag ist auf der offiziellen MS-Learn-Seite zum [Schreiben benutzerdefinierter Konverter](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/converters-how-to) dokumentiert. Der Rest dieses Beitrags ist die praktische Version.
 
@@ -152,6 +153,35 @@ Ein paar Details, die der Erwähnung wert sind:
 - `reader.GetString()` materialisiert einen verwalteten `string`. Wenn Sie Millionen von Datensätzen deserialisieren und der geparste Wert kurzlebig ist, bevorzugen Sie `reader.ValueSpan` (UTF-8-Bytes) plus `Utf8Parser`, um die Allokation zu vermeiden.
 - `writer.WriteStringValue(ReadOnlySpan<char>)` codiert UTF-8 direkt in den gepoolten Puffer des Writers. Es gibt keinen Zwischen-`string`. Diese Überladung sowie `WriteStringValue(ReadOnlySpan<byte> utf8)` sind der günstige Pfad.
 - `JsonException` ist die kanonische "die Daten sind falsch"-Exception. Der Serialisierer umhüllt sie mit Zeilen- und Positionsinformationen, bevor sie den Aufrufer erreicht, sodass Sie diese nicht selbst hinzufügen müssen.
+
+### Was passiert bei null als JSON-Wert?
+
+Legen Sie die beiden Typen aus dem Beispiel in `Money.cs` ab und stellen Sie die `using`-Direktiven an den Anfang der Datei. Testen Sie den folgenden Code in der Datei `Program.cs` einer Konsolenanwendung mit .NET 10 oder 11.
+
+```csharp
+using System.Text.Json;
+
+var options = new JsonSerializerOptions();
+options.Converters.Add(new MoneyJsonConverter());
+
+var price = JsonSerializer.Deserialize<Money?>("null", options);
+Console.WriteLine(price is null); // True
+
+try
+{
+    JsonSerializer.Deserialize<Money>("null", options);
+}
+catch (JsonException ex)
+{
+    Console.WriteLine(ex.Message);
+}
+```
+
+Bei `Money?` gibt der Serialisierer `null` zurück, ohne `MoneyJsonConverter` aufzurufen. Bei `Money` erhält `Read` den Token `JsonTokenType.Null` und löst eine `JsonException` aus, weil die Methode einen String erwartet. Der `catch`-Block gibt `Expected string for Money, got Null.` aus.
+
+Wenn Sie `null` auch für `Money?` ablehnen wollen, registrieren Sie einen von `JsonConverter<Money?>` abgeleiteten Konverter. Fügen Sie dort `public override bool HandleNull => true;` hinzu und prüfen Sie in `Read` auf `JsonTokenType.Null` und in `Write` auf `value is null`. Beim Konverter für `Money` aus dem Beispiel müssen Sie `HandleNull` dafür nicht überschreiben.
+
+Und wenn die Eigenschaft fehlt? Bei `public Money Price { get; set; }` behält `Price` für `{}` den Wert `default(Money)`, weil es für den Konverter kein Token zu lesen gibt. `{"Price":null}` löst dieselbe Ausnahme aus wie oben.
 
 ## Korrekt lesen: Cursor-Disziplin
 
