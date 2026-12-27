@@ -31,7 +31,7 @@ const translations = buildLocaleUrlMap(siteOrigin, (l) =>
       action="https://buttondown.com/api/emails/embed-subscribe/startdebugging"
       method="post"
       target="popupwindow"
-      onsubmit="window.open('https://buttondown.com/startdebugging', 'popupwindow');"
+      data-newsletter
     >
       <label class="sr-only" for="subscribe-email">{t("subscribe.email", lang)}</label>
       <input

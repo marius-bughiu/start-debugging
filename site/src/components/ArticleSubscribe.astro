@@ -22,7 +22,7 @@ const prefix = lang === "en" ? baseUrl : `${baseUrl}${lang}/`;
       action="https://buttondown.com/api/emails/embed-subscribe/startdebugging"
       method="post"
       target="popupwindow"
-      onsubmit="window.open('https://buttondown.com/startdebugging', 'popupwindow');"
+      data-newsletter
     >
       <label class="sr-only" for={emailId}>{t("subscribe.email", lang)}</label>
       <input
