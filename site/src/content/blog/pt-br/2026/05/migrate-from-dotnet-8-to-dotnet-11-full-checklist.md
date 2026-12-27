@@ -1,6 +1,6 @@
 ---
 title: "Migrar do .NET 8 para o .NET 11: o checklist completo"
-description: "Planeje a migração do .NET 8 com o status atual do .NET 11 RC3, SDK exato, compatibilidade, implantação e rollback."
+description: "Migre do .NET 8 para o .NET 11 com um SDK estável, revise alterações incompatíveis, teste o endpoint publicado do ASP.NET Core e planeje a reversão."
 pubDate: 2026-05-28
 updatedDate: 2026-11-02
 template: migration
@@ -18,7 +18,7 @@ translationDate: 2026-05-28
 
 **Correção — 2 de novembro de 2026:** .NET 11 foi descrito incorretamente como uma versão LTS já lançada. Também foram corrigidos SDK, pacotes, hospedagem, serialização, consultas EF, locks e rollback. Afirmações anteriores sobre resultados de migração não tinham testes registrados.
 
-O suporte do .NET 8 termina em **10 de novembro de 2026**. A [política atual](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core) lista .NET 10 como LTS e .NET 11 RC3 como pré-lançamento go-live. .NET 11 é uma linha STS. Para um destino LTS já lançado, avalie .NET 10; se precisa do .NET 11, aceite explicitamente seu estado atual e planeje a próxima atualização. Atualizar o SDK não atualiza aplicações já implantadas.
+O suporte ao .NET 8 terminou em **10 de novembro de 2026**. Segundo a [política da Microsoft](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core), o suporte ao .NET 10 LTS e ao .NET 11 STS termina em **14 de novembro de 2028**. Mantenha o runtime atualizado e implante o aplicativo novamente. Instalar o SDK por si só não altera os aplicativos já implantados.
 
 ## 1. Registre a referência e escolha o SDK
 
@@ -28,27 +28,28 @@ Registre runtime implantado, SDK, sistema operacional, dependências, resultados
 dotnet --info
 dotnet --list-sdks
 dotnet --version
+dotnet restore
 dotnet list package --include-transitive
 dotnet test -c Release
 ```
 
-Execute os comandos no diretório da solução com o SDK desejado. A [seleção do SDK](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json) é independente do framework alvo. Para avaliar a versão completa RC3 da [página de download](https://dotnet.microsoft.com/en-us/download/dotnet/11.0), use este `global.json`:
+Execute os comandos no diretório da solução antes de trocar de SDK. Instale um [SDK estável do .NET 11](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) localmente e no ambiente de CI. Salve este `global.json` na raiz da solução para [selecionar o SDK](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json). O arquivo do projeto define o framework de destino.
 
 ```json
 {
   "sdk": {
-    "version": "11.0.100-rc.3.26522.148",
-    "rollForward": "disable",
-    "allowPrerelease": true
+    "version": "11.0.100",
+    "rollForward": "latestFeature",
+    "allowPrerelease": false
   }
 }
 ```
 
-`disable` exige exatamente esse SDK; `latestFeature` permite bandas posteriores. Instale o SDK escolhido também no CI. O pin RC3 foi conferido nos metadados publicados, mas não foi instalado ou executado neste artigo. Atualize-o deliberadamente ao mudar de versão.
+Confira a seleção com `dotnet --version` nesse diretório. `latestFeature` escolhe a versão estável mais recente do SDK 11.0 instalada a partir da 11.0.100. Para fixar o SDK junto com as dependências, informe em `version` a versão completa instalada nos dois ambientes e defina `rollForward` como `disable`. Se o arquivo ainda exigir uma versão RC e você só tiver o SDK estável, verá a mensagem “A compatible .NET SDK was not found”.
 
 ## 2. Altere o alvo e revise cada dependência
 
-A estrutura mínima de um projeto web é:
+Para testar o exemplo separadamente, copie `global.json` para um diretório vazio e salve o conteúdo a seguir como `Smoke.csproj` nesse diretório.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk.Web">
@@ -60,7 +61,7 @@ A estrutura mínima de um projeto web é:
 </Project>
 ```
 
-Esta é uma definição .NET 11, não um projeto testado aqui no .NET 11. Deixe a linguagem no padrão SDK/TFM salvo uma razão concreta para fixá-la. C# 14 pertence ao .NET 10; não é a nova versão de linguagem do .NET 11.
+Mantenha a versão da linguagem padrão do SDK e do TFM, a menos que precise fixá-la. O C# 14 foi lançado com o .NET 10.
 
 **Não atualize todos os pacotes `Microsoft.*` para versão 11.** Produtos possuem linhas independentes. Confira frameworks, dependências, compatibilidade de providers e estado de lançamento. Alinhe EF Core, provider, pacote Design e ferramentas conforme a documentação. Revise `Directory.Packages.props` se houver gerenciamento central. Um pacote `net8.0` pode continuar compatível; NuGet não prefere automaticamente um asset .NET Standard antigo porque o alvo é mais novo.
 
@@ -73,7 +74,7 @@ Leia as listas de compatibilidade do [.NET 9](https://learn.microsoft.com/en-us/
 - **Consultas EF:** No SQL Server, EF8 introduziu parâmetros JSON para coleções; [EF10 usa parâmetros escalares por padrão](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/whatsnew#improved-translation-for-parameterized-collection). Inspecione SQL e planos no provider real. Adicionar `ToList()` indiscriminadamente pode levar trabalho para memória; não é correção universal.
 - **Serialização e compilação:** Teste contratos JSON reais, datas, números, enums e polimorfismo. Investigue diagnósticos específicos, inclusive conversões span, sem presumir que toda sobrecarga span vence uma de array.
 - **Locks:** `System.Threading.Lock` e Monitor são reentrantes. Um `Lock` tipado estaticamente usa mecanismo diferente de uma referência convertida para `object`; não misture os dois para proteger o mesmo estado. Trocar locks é opcional.
-- **Serviços hospedados:** Azure Functions possui sua própria [matriz de suporte](https://learn.microsoft.com/en-us/azure/azure-functions/dotnet-isolated-process-guide#supported-versions). Nesta revisão, .NET 10 é o maior alvo isolated worker; suporte in-process termina em 10 de novembro de 2026. SDK disponível não prova suporte ao .NET 11.
+- O [**Azure Functions 4.x**](https://learn.microsoft.com/en-us/azure/azure-functions/dotnet-isolated-process-guide#supported-versions) oferece suporte ao .NET 11 no modelo de trabalho isolado. Ele exige `Azure.Functions.Sdk` 1.0.1 ou posterior e uma referência explícita a `Microsoft.Azure.Functions.Worker`. Verifique a compatibilidade da linguagem e do plano de hospedagem antes da migração.
 
 ## 4. Verifique o artefato implantado
 
@@ -91,9 +92,16 @@ dotnet restore
 dotnet build -c Release --no-restore
 dotnet test -c Release --no-build
 dotnet publish -c Release --self-contained false
+dotnet bin/Release/net11.0/publish/Smoke.dll --urls http://127.0.0.1:5080
 ```
 
-O exemplo foi compilado, publicado e chamado com sucesso no .NET 8.0.33 e 10.0.10. `--self-contained false` exige runtime compatível no host. Para publicação autocontida, escolha um RID real e `--self-contained true`; teste no SO de destino. `/health` não é criado automaticamente em qualquer projeto.
+Em outro terminal, verifique o aplicativo publicado. O exemplo não inclui um projeto de testes, por isso o sucesso de `dotnet test` por si só não valida o endpoint.
+
+```bash
+curl -i http://127.0.0.1:5080/health
+```
+
+No macOS arm64 com o SDK 11.0.101 e o ASP.NET Core 11.0.1, a resposta foi HTTP 200 com `{"status":"ok"}`. Pare o servidor com Ctrl+C. A implantação dependente do framework requer um runtime compatível no host. Para uma implantação autossuficiente, especifique o RID de destino e `--self-contained true` e teste no sistema operacional de destino.
 
 Teste também autenticação, autorização, contratos de leitura/escrita, transações, tarefas em segundo plano e rollback em staging. Meça uma carga acordada. Com trimming/AOT, resolva avisos reais e execute o resultado publicado; anotações não tornam qualquer geração dinâmica de código compatível com Native AOT.
 
@@ -101,7 +109,7 @@ Teste também autenticação, autorização, contratos de leitura/escrita, trans
 
 Guarde o artefato antigo e sua configuração. Schema, dados persistidos, mensagens e estado de autenticação determinam a coexistência. A primeira escrita não impede automaticamente rollback, e uma troca de SDK não cria migração de banco. Use alterações compatíveis e ensaie reverter o tráfego antes da troca.
 
-**Limites da verificação:** Nenhuma migração .NET 11, atualização EF/banco, implantação Azure ou comparação de desempenho foi executada. O exemplo portável e correções selecionadas foram testados no .NET 8/10; orientações específicas de versão foram conferidas na documentação primária.
+A verificação local cobriu apenas este aplicativo web mínimo. Não houve migração em produção, atualização do EF ou do banco de dados, implantação no Azure nem teste de desempenho.
 
 ## Outras fontes primárias
 
