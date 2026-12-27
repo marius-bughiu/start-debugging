@@ -1,6 +1,6 @@
 ---
 title: "Eine Datenbank-Engine mit Mikrosekunden-Latenz in C# bauen"
-description: "Loic Baumanns Typhon-Projekt zielt auf ACID-Commits in 1-2 Mikrosekunden mittels ref structs, Hardware-Intrinsics und gepinntem Speicher und zeigt, dass C# auf Systemprogrammier-Niveau mithalten kann."
+description: "Loic Baumanns Ziel für Typhon sind 1–2 µs pro Commit. C#-Beispiele zeigen Speicherlayout, Pufferzugriff und eine portable CRC32C-Prüfsumme für Datenbankseiten."
 pubDate: 2026-04-14
 tags:
   - "csharp"
@@ -17,11 +17,19 @@ Die Annahme, dass Hochleistungs-Datenbank-Engines C, C++ oder Rust erfordern, is
 
 ## Das Performance-Toolkit in modernem C#
 
-Baumanns Kernargument ist, dass der Engpass beim Design von Datenbank-Engines das Speicherlayout ist, nicht die Sprachwahl. Modernes C# bietet die Werkzeuge, um Speicher auf einer Ebene zu kontrollieren, die vor einem Jahrzehnt unmöglich gewesen wäre.
+Baumann betont, wie wichtig Speicherlayout und Cache-Lokalität sind. Die folgenden Beispiele für .NET 10 lassen sich einzeln ausführen und veranschaulichen die Techniken unabhängig von Typhons Implementierung.
 
-`ref struct`-Typen leben ausschließlich auf dem Stack und eliminieren Heap-Allokationen auf heißen Pfaden:
+Eine `ref struct`-Instanz kann nicht auf den verwalteten Heap gelangen. Ihr `Span<byte>` kann aber auf ein Array auf dem Heap verweisen. Ein Schreibzugriff über den Span ändert das ursprüngliche Array, ohne es zu kopieren.
 
 ```csharp
+using System;
+
+byte[] page = new byte[64];
+var tx = new TransactionContext { WriteBuffer = page, PageIndex = 0 };
+tx.WriteBuffer[0] = 42;
+tx.IsDirty = true;
+Console.WriteLine(page[0]); // 42
+
 ref struct TransactionContext
 {
     public Span<byte> WriteBuffer;
@@ -30,9 +38,19 @@ ref struct TransactionContext
 }
 ```
 
-Für Speicherbereiche, die sich niemals bewegen dürfen, hält `GCHandle.Alloc` mit `GCHandleType.Pinned` die Garbage Collection aus kritischen Abschnitten heraus. Kombiniert mit `[StructLayout(LayoutKind.Explicit)]` erhalten Sie C-Niveau-Kontrolle über jeden Byte-Offset:
+`GCHandle.Alloc` mit [`GCHandleType.Pinned`](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.interopservices.gchandletype?view=net-10.0) fixiert die Adresse des Arrays. Der Garbage Collector kann weiterhin laufen, und das Fixieren kann seine Arbeit erschweren. Geben Sie das Handle mit `Free()` in einem `finally`-Block frei, sobald Sie die feste Adresse nicht mehr benötigen.
+
+Das Feldlayout ist davon unabhängig. `LayoutKind.Explicit` legt hier die Offsets innerhalb des 64 Byte großen Seitenkopfs fest.
 
 ```csharp
+using System;
+using System.Runtime.InteropServices;
+
+Console.WriteLine(Marshal.SizeOf<PageHeader>()); // 64
+
+[Flags]
+enum PageFlags : uint { None = 0, Dirty = 1 }
+
 [StructLayout(LayoutKind.Explicit, Size = 64)]
 struct PageHeader
 {
@@ -45,32 +63,46 @@ struct PageHeader
 
 ## Hardware-Intrinsics für heiße Pfade
 
-Der Namespace `System.Runtime.Intrinsics` gibt direkten Zugriff auf SIMD-Befehle. Für eine Datenbank-Engine, die Seiten scannt oder Prüfsummen berechnet, ist das der Unterschied zwischen "schnell genug" und "konkurrenzfähig mit C":
+[`Sse42.Crc32`](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.intrinsics.x86.sse42.crc32?view=net-10.0) akzeptiert Daten vom Typ `byte`, `ushort` oder `uint`. Baumanns x64-Beispiel prüft `Sse42.X64.IsSupported`, bevor es [`Sse42.X64.Crc32`](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.intrinsics.x86.sse42.x64.crc32?view=net-10.0) für `ulong` aufruft. Für eine portable, nicht kryptografische Prüfsumme überlässt [`BitOperations.Crc32C`](https://learn.microsoft.com/en-us/dotnet/api/system.numerics.bitoperations.crc32c?view=net-10.0) die Wahl zwischen Hardwarebefehlen und Softwareimplementierung der .NET-Laufzeit.
 
 ```csharp
-using System.Runtime.Intrinsics;
-using System.Runtime.Intrinsics.X86;
+using System;
+using System.Buffers.Binary;
+using System.Numerics;
 
-static unsafe uint Crc32Page(byte* data, int length)
+ReadOnlySpan<byte> page = "123456789"u8;
+uint raw = UpdateCrc32C(0, page);
+uint checksum = ~UpdateCrc32C(uint.MaxValue, page);
+Console.WriteLine($"{raw:X8} {checksum:X8}"); // 58E3FA20 E3069283
+
+static uint UpdateCrc32C(uint crc, ReadOnlySpan<byte> data)
 {
-    uint crc = 0;
-    int i = 0;
-    for (; i + 8 <= length; i += 8)
-        crc = Sse42.Crc32(crc, *(ulong*)(data + i));
-    for (; i < length; i++)
-        crc = Sse42.Crc32(crc, data[i]);
+    while (data.Length >= 8)
+    {
+        ulong word = BinaryPrimitives.ReadUInt64LittleEndian(data);
+        crc = BitOperations.Crc32C(crc, word);
+        data = data[8..];
+    }
+
+    foreach (byte value in data)
+        crc = BitOperations.Crc32C(crc, value);
+
     return crc;
 }
 ```
 
+Beim Lesen im Little-Endian-Format landet das erste Byte in den niederwertigsten Bits. So verarbeitet die Funktion die Bytes auch bei einem nicht ausgerichteten Ausschnitt in der Reihenfolge, in der sie auf der Seite stehen. Nach der Schleife bleiben höchstens sieben Bytes übrig, die einzeln verarbeitet werden.
+
+`raw` verwendet wie im früheren Beispiel den Startwert null ohne abschließendes XOR. Für `123456789` ergibt das `0x58E3FA20`. Die Standardvariante CRC32C (Castagnoli) beginnt mit `0xFFFFFFFF` und invertiert am Ende einmal alle Bits. Damit ergibt `123456789` den Wert `0xE3069283` und eine leere Eingabe null. Verwenden Sie beim Prüfen gespeicherter Werte die Konvention des Seitenformats.
+
 ## Disziplin zur Compilezeit erzwingen
 
-Einer der interessanteren Aspekte von Typhons Ansatz ist die Verwendung von Roslyn-Analyzern als Sicherheitsschienen. Benutzerdefinierte Analyzer erzwingen domänenspezifische Regeln (keine versehentlichen Heap-Allokationen in Transaktionscode, keine ungeprüfte Pointer-Arithmetik außerhalb genehmigter Module) zur Compilezeit, anstatt sich auf Code-Reviews zu verlassen.
+Baumann beschreibt eigene Roslyn-Analyzer, die beim Kompilieren Kopien performancekritischer Strukturen und fehlende `Dispose()`-Aufrufe melden.
 
-Eingeschränkte Generics mit `where T : unmanaged` bieten eine weitere Schicht und stellen sicher, dass generische Datenstrukturen nur mit blittable Typen funktionieren, die vorhersehbare Speicherlayouts haben.
+`where T : unmanaged` schließt verwaltete Referenzen in `T` aus. Die Einschränkung garantiert weder ein bestimmtes Binärlayout noch [Blittability](https://learn.microsoft.com/en-us/dotnet/standard/native-interop/best-practices#blittable-types). So ist `bool` zwar ein nicht verwalteter Typ, beim standardmäßigen Interop-Marshalling wird der Wert aber konvertiert.
 
 ## Was das für .NET bedeutet
 
-Typhon ist noch keine Produktionsdatenbank. Aber das Projekt zeigt, dass sich die Lücke zwischen C# und traditionellen Systemsprachen deutlich verringert hat. Zwischen `Span<T>`, Hardware-Intrinsics, `ref struct` und expliziter Speicherlayout-Kontrolle gibt Ihnen .NET 10 die Bausteine für performance-kritische Systemarbeit, ohne das verwaltete Ökosystem zu verlassen.
+Baumann nennt 1–2 µs pro Commit als Ziel und berichtet über Benchmarks mit bestimmten Arbeitslasten aus der frühen Alpha-Phase. Die Beispiele hier messen keine Transaktionslatenz.
 
 Der [vollständige Artikel](https://nockawa.github.io/blog/why-building-database-engine-in-csharp/) ist wegen der architektonischen Details und Benchmarks lesenswert.
