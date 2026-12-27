@@ -170,7 +170,7 @@ test("Astro Markdown integration handles linked/reference images and explicit HT
   assert.match(document.querySelector("pre").textContent, /\/missing.png/);
 });
 
-test("a real Astro build emits public-image variants and preserves final HTML attributes", async () => {
+test("a real Astro build emits the favicon and image variants and preserves HTML attributes", async () => {
   await fs.writeFile(path.join(fixture, "package.json"), '{"type":"module"}\n');
   await fs.symlink(fileURLToPath(new URL("../node_modules/", import.meta.url)), path.join(fixture, "node_modules"), "dir");
   const configModule = import.meta.resolve("astro/config");
@@ -201,6 +201,9 @@ test("a real Astro build emits public-image variants and preserves final HTML at
     '<img src="/screen.png" alt="Safe alt" title="Editor\'s &amp; view">',
   ].join('\n\n'));
   await fs.mkdir(path.join(fixture, "src/pages"));
+  const ico = await fs.readFile(new URL("../public/brand-logo.ico", import.meta.url));
+  await fs.writeFile(path.join(publicDir, "brand-logo.ico"), ico);
+  await fs.copyFile(new URL("../src/pages/favicon.png.ts", import.meta.url), path.join(fixture, "src/pages/favicon.png.ts"));
   await fs.writeFile(path.join(fixture, "src/content.config.ts"), `
 import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
@@ -219,6 +222,14 @@ const { Content } = await render(entry);
     env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
   });
   const dist = path.join(fixture, "dist");
+  assert.deepEqual(await fs.readFile(path.join(dist, "brand-logo.ico")), ico);
+  const icon = await fs.readFile(path.join(dist, "favicon.png"));
+  assert.ok(icon.length <= 5_000, `Favicon is ${icon.length} bytes`);
+  const { format, width, height } = await sharp(icon).metadata();
+  assert.deepEqual([format, width, height], ["png", 48, 48]);
+  const sourcePng = ico.subarray(ico.readUInt32LE(18));
+  assert.deepEqual(await sharp(icon).raw().toBuffer(), await sharp(sourcePng).resize(48).raw().toBuffer());
+
   const document = new JSDOM(await fs.readFile(path.join(dist, "index.html"), "utf8")).window.document;
   const [normal, priority, remote, animation, decorative, ...textCases] = document.querySelectorAll("article img");
   assert.equal(normal.getAttribute("alt"), "Default screenshot");
