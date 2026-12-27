@@ -19,7 +19,7 @@ Fully supported on **Android and iOS**. On MacCatalyst and Windows the plugin st
 This builds on a working native-ads setup. If you have never wired up AdMob in MAUI, start with [How to: Add AdMob to your MAUI app](/2023/11/how-to-add-admob-to-your-maui-app/) — it covers the packages, the Android manifest entries, and the iOS `Info.plist` keys. The short version:
 
 1. Install the `Plugin.AdMob` NuGet package (update to the latest version — native video shipped in the July 2026 release). The underlying Android and iOS binding packages are now published on nuget.org, so you no longer need a local NuGet feed.
-2. Call `UseAdMob()` on your app builder in `MauiProgram.cs`:
+2. Add `using Plugin.AdMob;` at the top of `MauiProgram.cs`. Inside `CreateMauiApp`, register the plugin on your builder.
 
 ```cs
 builder.UseAdMob();
