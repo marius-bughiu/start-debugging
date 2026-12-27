@@ -49,6 +49,21 @@ jobs:
           PUBLIC_GISCUS_THEME: https://startdebugging.net/giscus.css
         run: npm run build
 
+      - name: Measure published Pages files
+        id: pages_size
+        continue-on-error: true
+        working-directory: site
+        run: node scripts/pages-size.mjs dist "$RUNNER_TEMP/pages-size.json"
+
+      - name: Save Pages size report
+        if: steps.pages_size.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v5
+        with:
+          name: pages-size
+          path: ${{ runner.temp }}/pages-size.json
+          retention-days: 14
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
