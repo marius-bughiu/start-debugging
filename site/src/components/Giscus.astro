@@ -9,6 +9,7 @@
 // See `site/.env.example` for setup. The IDs come from giscus.app after
 // you point it at your public comments repo (TRAFFIC_ROADMAP.md task 6.4).
 
+import { t } from "../i18n";
 import { langOf, type BlogPost, type Locale } from "../lib/blog";
 
 export interface Props {
@@ -55,10 +56,10 @@ const giscusLang =
     aria-labelledby="comments-heading"
     data-pagefind-ignore
   >
-    <h2 id="comments-heading" class="h2">Comments</h2>
+    <h2 id="comments-heading" class="h2">{t("post.comments", lang)}</h2>
     <p class="muted">
-      Sign in with GitHub to comment. Reactions and replies thread back to
-      <a href={`https://github.com/${repo}/discussions`} rel="noopener">the comments repo</a>.
+      {t("post.commentNote", lang)}
+      <a href={`https://github.com/${repo}/discussions`} rel="noopener">{t("post.discussion", lang)}</a>
     </p>
     <div class="giscus" data-dark-theme={theme} data-light-theme={lightTheme} />
     <script is:inline define:vars={{ repo, repoId, category, categoryId, giscusLang }}>

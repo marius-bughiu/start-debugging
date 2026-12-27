@@ -1,0 +1,43 @@
+---
+import { t } from "../i18n";
+import type { Locale } from "../lib/blog";
+
+interface Props { lang: Locale; slug: string }
+const { lang, slug } = Astro.props;
+const emailId = `inline-subscribe-${slug.replace(/\//g, "-")}`;
+const baseUrl = import.meta.env.BASE_URL;
+const prefix = lang === "en" ? baseUrl : `${baseUrl}${lang}/`;
+---
+
+<aside class="inline-subscribe" aria-labelledby="inline-subscribe-heading" data-pagefind-ignore>
+  <h2 id="inline-subscribe-heading" class="h2 inline-subscribe-heading">
+    {t("inline.heading", lang)}
+  </h2>
+  <p class="muted inline-subscribe-copy">
+    {t("subscribe.status", lang)} {lang === "en" && t("subscribe.reassurance", lang)}
+  </p>
+  {lang === "en" && (
+    <form
+      class="inline-subscribe-form row"
+      action="https://buttondown.com/api/emails/embed-subscribe/startdebugging"
+      method="post"
+      target="popupwindow"
+      onsubmit="window.open('https://buttondown.com/startdebugging', 'popupwindow');"
+    >
+      <label class="sr-only" for={emailId}>{t("subscribe.email", lang)}</label>
+      <input
+        id={emailId}
+        class="inline-subscribe-input"
+        type="email"
+        name="email"
+        placeholder={t("subscribe.placeholder", lang)}
+        required
+        autocomplete="email"
+      />
+      <input type="hidden" name="tag" value={`post:${slug}`} />
+      <button class="pill inline-subscribe-submit" type="submit">{t("subscribe.submit", lang)}</button>
+    </form>
+  )}
+  <a href={`${baseUrl}rss.xml`}>{t("subscribe.rss", lang)}</a>
+  <a class="inline-subscribe-alt" href={`${prefix}subscribe/`}>{t("inline.altLink", lang)}</a>
+</aside>

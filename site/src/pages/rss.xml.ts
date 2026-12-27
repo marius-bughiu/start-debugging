@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import rss from "@astrojs/rss";
 import type { APIContext } from "astro";
 import { getPublishedBlogPosts } from "../lib/blog";
@@ -7,7 +8,7 @@ export async function GET(context: APIContext) {
 
   return rss({
     title: "Start Debugging",
-    description: "Programming-related thoughts.",
+    description: t("site.tagline"),
     site: context.site!.toString(),
     items: posts.map((post) => ({
       title: post.data.title,

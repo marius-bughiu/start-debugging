@@ -9,6 +9,12 @@
 
 import { ADSENSE_CLIENT, ADSENSE_SLOT_IN_ARTICLE } from "./adsense.mjs";
 
+// Both the Markdown slot and the article template use the same label.
+export const adLabels = {
+  en: "Advertisement", es: "Publicidad", "pt-br": "Publicidade",
+  de: "Anzeige", ru: "Реклама", ja: "広告",
+};
+
 export function rehypeInjectAd() {
   return (tree, file) => {
     if (!isBlogPost(file)) return;
@@ -22,7 +28,8 @@ export function rehypeInjectAd() {
     if (h2Indices.length < 3) return;
 
     const insertAt = h2Indices[1];
-    tree.children.splice(insertAt, 0, makeAdNode());
+    const lang = file.data?.astro?.frontmatter?.lang;
+    tree.children.splice(insertAt, 0, makeAdNode(adLabels[lang] ?? adLabels.en));
   };
 }
 
@@ -33,20 +40,20 @@ function isBlogPost(file) {
   return /[\\/]content[\\/]blog[\\/]/.test(p);
 }
 
-function makeAdNode() {
+function makeAdNode(label) {
   return {
     type: "element",
     tagName: "aside",
     properties: {
       className: ["adslot", "adslot-in-article"],
-      "aria-label": "Advertisement",
+      "aria-label": label,
     },
     children: [
       {
         type: "element",
         tagName: "span",
         properties: { className: ["adslot-label", "muted"] },
-        children: [{ type: "text", value: "Advertisement" }],
+        children: [{ type: "text", value: label }],
       },
       {
         type: "element",

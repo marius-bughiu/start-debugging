@@ -1,0 +1,71 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { buildLocaleUrlMap, type Locale } from "../lib/blog";
+import { t } from "../i18n";
+
+interface Props { lang: Locale }
+const { lang } = Astro.props;
+const baseUrl = import.meta.env.BASE_URL;
+const langPrefix = lang === "en" ? baseUrl : `${baseUrl}${lang}/`;
+const siteOrigin = Astro.site?.origin ?? "https://startdebugging.net";
+
+const translations = buildLocaleUrlMap(siteOrigin, (l) =>
+  l === "en" ? "/subscribe/" : `/${l}/subscribe/`,
+);
+---
+
+<BaseLayout
+  title={`${t("subscribe.heading", lang)} - Start Debugging`}
+  description={`${t("subscribe.status", lang)} ${t("subscribe.rss", lang)}`}
+  canonicalUrl={Astro.url.href}
+  lang={lang}
+  translations={translations}
+>
+  <section class="panel card stack subscribe-hero" aria-labelledby="subscribe-heading">
+    <h1 id="subscribe-heading" class="h1">{t("subscribe.heading", lang)}</h1>
+    <p class="lead">{t("subscribe.status", lang)}</p>
+    <a href={`${baseUrl}rss.xml`}>{t("subscribe.rss", lang)}</a>
+
+    <form
+      class="inline-subscribe-form row"
+      action="https://buttondown.com/api/emails/embed-subscribe/startdebugging"
+      method="post"
+      target="popupwindow"
+      onsubmit="window.open('https://buttondown.com/startdebugging', 'popupwindow');"
+    >
+      <label class="sr-only" for="subscribe-email">{t("subscribe.email", lang)}</label>
+      <input
+        id="subscribe-email"
+        class="inline-subscribe-input"
+        type="email"
+        name="email"
+        placeholder={t("subscribe.placeholder", lang)}
+        required
+        autocomplete="email"
+      />
+      <input type="hidden" name="tag" value="subscribe-page" />
+      <button class="pill inline-subscribe-submit" type="submit">{t("subscribe.submit", lang)}</button>
+    </form>
+    <p class="muted subscribe-fine-print" set:html={t("subscribe.finePrint", lang)} />
+  </section>
+
+  <section class="stack subscribe-why" aria-labelledby="why-heading">
+    <h2 id="why-heading" class="h2">{t("subscribe.what.heading", lang)}</h2>
+    <p>{t("subscribe.what.body", lang)}</p>
+
+    <h2 class="h2">{t("subscribe.alt.heading", lang)}</h2>
+    <div class="row">
+      <a href="https://bsky.app/profile/startdebugging.bsky.social" rel="noopener">Bluesky</a>
+      <a href="https://mastodon.social/@startdebugging" rel="noopener">Mastodon</a>
+    </div>
+
+    <h2 class="h2">{t("subscribe.privacy.heading", lang)}</h2>
+    <p>{t("subscribe.privacy.body", lang)}</p>
+
+    <div class="row">
+      <a class="pill" href={langPrefix}>&lt; {t("nav.home", lang)}</a>
+      <a class="pill" href={`${langPrefix}start-here/`}>{t("nav.startHere", lang)}</a>
+      <a class="pill" href={`${langPrefix}archive/`}>{t("nav.archive", lang)}</a>
+    </div>
+  </section>
+</BaseLayout>
