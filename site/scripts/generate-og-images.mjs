@@ -1,6 +1,6 @@
 // Generates 1200x630 Open Graph images per blog post + a default + a logo PNG.
 // Runs as a `prebuild` step so `astro build` picks up the PNGs from public/og/.
-// Caches by source-file mtime so repeat builds are cheap.
+// Caches previews by source and generator mtime so repeat builds are cheap.
 
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -8,6 +8,7 @@ import url from "node:url";
 import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
 import matter from "gray-matter";
+import sharp from "sharp";
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -146,7 +147,10 @@ async function renderPng(fonts, tmpl) {
   })
     .render()
     .asPng();
-  return png;
+  // Re-encode the rendered PNG losslessly. Palette quantization changes pixels.
+  return sharp(png)
+    .png({ compressionLevel: 9, adaptiveFiltering: false, palette: false })
+    .toBuffer();
 }
 
 async function renderLogo(svgData) {
@@ -188,12 +192,10 @@ async function main() {
   }
 
   // 2. Default site-wide OG
+  const generatorMtime = (await fs.stat(new URL(import.meta.url))).mtimeMs;
   const defaultOut = path.join(OUT_DIR, "default.png");
-  const defaultExists = await fs
-    .stat(defaultOut)
-    .then(() => true)
-    .catch(() => false);
-  if (!defaultExists) {
+  const defaultStat = await fs.stat(defaultOut).catch(() => null);
+  if (!defaultStat || defaultStat.mtimeMs < generatorMtime) {
     const png = await renderPng(
       fonts,
       ogTemplate({
@@ -220,7 +222,7 @@ async function main() {
       fs.stat(outFile).catch(() => null),
     ]);
     if (!srcStat) continue;
-    if (outStat && outStat.mtimeMs >= srcStat.mtimeMs) {
+    if (outStat && outStat.mtimeMs >= Math.max(srcStat.mtimeMs, generatorMtime)) {
       skipped++;
       continue;
     }
