@@ -1,6 +1,6 @@
 ---
 title: "Migrate from .NET 8 to .NET 11: the full checklist"
-description: "Plan a .NET 8 migration using the current .NET 11 RC3 status, an exact SDK pin, verified compatibility guidance, deployment checks, and rollback."
+description: "Move from .NET 8 to .NET 11 with a stable SDK, check breaking changes, run a published ASP.NET Core health endpoint and plan rollback."
 pubDate: 2026-05-28
 updatedDate: 2026-11-02
 template: migration
@@ -14,7 +14,7 @@ tags:
 
 **Correction — 2 November 2026:** .NET 11 was incorrectly described as a released LTS version. This checklist also corrects SDK pinning, package selection, hosting, serialization, EF collection queries, locking, and rollback advice. Earlier claims of migration results were not supported by recorded tests.
 
-.NET 8 support ends on **10 November 2026**. The [current support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core) lists .NET 10 as LTS and .NET 11 RC3 as a go-live prerelease. .NET 11 is an STS release line. If the goal is a supported LTS destination now, assess .NET 10; if you need .NET 11, explicitly accept its current release status and plan the next servicing update. An SDK upgrade alone does not upgrade deployed applications.
+.NET 8 support ended on **10 November 2026**. [Microsoft’s support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core) lists the same end date for .NET 10 LTS and .NET 11 STS, **14 November 2028**. Keep the chosen runtime patched and redeploy your app. Installing a new SDK alone leaves deployed apps unchanged.
 
 ## 1. Capture the baseline and select the SDK
 
@@ -24,27 +24,28 @@ Record the deployed runtime, build SDK, operating system, package graph, test re
 dotnet --info
 dotnet --list-sdks
 dotnet --version
+dotnet restore
 dotnet list package --include-transitive
 dotnet test -c Release
 ```
 
-Run these commands from the solution directory with the intended SDK selected. [SDK selection](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json) is separate from the target framework. For an evaluation pinned to the full RC3 SDK version listed on the [download page](https://dotnet.microsoft.com/en-us/download/dotnet/11.0), `global.json` is:
+Run the baseline in the solution directory before changing SDKs. Install a [stable .NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) locally and in CI. Place this `global.json` at the solution root to [select the SDK](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json). The project file selects the target framework.
 
 ```json
 {
   "sdk": {
-    "version": "11.0.100-rc.3.26522.148",
-    "rollForward": "disable",
-    "allowPrerelease": true
+    "version": "11.0.100",
+    "rollForward": "latestFeature",
+    "allowPrerelease": false
   }
 }
 ```
 
-`disable` requires that exact SDK; `latestFeature` would allow later feature bands. Install the selected SDK on CI as well. This RC3 pin was checked against published metadata, not installed or executed for this article. Update it deliberately when moving to another release.
+Run `dotnet --version` there. `latestFeature` selects the highest installed stable 11.0 SDK from 11.0.100 onward. For an exact SDK with a locked dependency graph, set `version` to the full SDK version installed in both environments and `rollForward` to `disable`. With only stable SDKs installed, an exact RC pin fails with “A compatible .NET SDK was not found”.
 
 ## 2. Retarget and review dependencies individually
 
-For a minimal web project, the target shape is:
+To try the smoke check separately, copy `global.json` into an empty directory and save this as `Smoke.csproj` there.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk.Web">
@@ -56,7 +57,7 @@ For a minimal web project, the target shape is:
 </Project>
 ```
 
-This is a .NET 11 project definition, not a project tested here on .NET 11. Leave the language version at its SDK/TFM default unless the project has a reason to pin it. C# 14 belongs to .NET 10; don't present it as .NET 11's new language version.
+Leave the language version at its SDK/TFM default unless you need to pin it. C# 14 shipped with .NET 10.
 
 Do **not** update every `Microsoft.*` package to version 11. Products have independent version lines. Check each package's supported target frameworks, dependencies, provider compatibility, and release status. Align EF Core packages, provider, design package, and tools as their documentation requires. Review `Directory.Packages.props` when central package management is enabled. A package targeting `net8.0` can remain compatible; NuGet does not automatically prefer an older .NET Standard asset just because the app targets a newer runtime.
 
@@ -69,7 +70,7 @@ Read the [.NET 9](https://learn.microsoft.com/en-us/dotnet/core/compatibility/9.
 - **EF queries:** For SQL Server, EF8 introduced the JSON-parameter collection strategy; [EF10's newer default uses scalar parameters](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/whatsnew#improved-translation-for-parameterized-collection). Inspect SQL and execution plans against your real provider/database. Adding `ToList()` indiscriminately can move work into memory; it isn't a general translation fix.
 - **Serialization and compilation:** Test real JSON contracts, dates, numeric values, enum handling, and polymorphism. Investigate specific compiler diagnostics, including span conversion changes, instead of assuming every array overload loses to a span overload.
 - **Locks:** `System.Threading.Lock` and Monitor are both reentrant. A statically typed `Lock` uses a different mechanism from a reference cast to `object`; don't mix them for the same protected state. Changing locks is optional, not a retargeting requirement.
-- **Hosted services:** Azure Functions has its own [support matrix](https://learn.microsoft.com/en-us/azure/azure-functions/dotnet-isolated-process-guide#supported-versions). At this review it lists .NET 10 as the highest isolated-worker target, and in-process support ends on 10 November 2026. Don't infer .NET 11 support from SDK availability.
+- [**Azure Functions 4.x**](https://learn.microsoft.com/en-us/azure/azure-functions/dotnet-isolated-process-guide#supported-versions) supports .NET 11 in the isolated worker model. It requires `Azure.Functions.Sdk` 1.0.1 or later and an explicit `Microsoft.Azure.Functions.Worker` reference. Check language and hosting plan support before retargeting.
 
 ## 4. Verify the deployed artifact
 
@@ -87,9 +88,16 @@ dotnet restore
 dotnet build -c Release --no-restore
 dotnet test -c Release --no-build
 dotnet publish -c Release --self-contained false
+dotnet bin/Release/net11.0/publish/Smoke.dll --urls http://127.0.0.1:5080
 ```
 
-The health sample was built, published, and called successfully on .NET 8.0.33 and 10.0.10. `--self-contained false` requires a compatible runtime on the host. For self-contained deployment, choose a real target RID and `--self-contained true`; test that artifact on the destination OS. `/health` is not added automatically to arbitrary projects.
+From a second terminal, check the published app. This sample has no test project, so a successful `dotnet test` alone tells you nothing about the endpoint.
+
+```bash
+curl -i http://127.0.0.1:5080/health
+```
+
+On macOS arm64 with SDK 11.0.101 and ASP.NET Core 11.0.1, the response was HTTP 200 with `{"status":"ok"}`. Stop the server with Ctrl+C. A framework-dependent deployment needs the matching runtime on the host. For a self-contained deployment, specify the target RID and `--self-contained true`, then test on that OS.
 
 Beyond a smoke endpoint, exercise authentication, authorization, read/write contracts, database transactions, background jobs, and rollback in staging. Measure performance against an agreed workload. If using trimming or AOT, resolve the actual publish warnings and run the published result; annotations cannot make arbitrary runtime code generation work under Native AOT.
 
@@ -97,7 +105,7 @@ Beyond a smoke endpoint, exercise authentication, authorization, read/write cont
 
 Retain the previous deployable artifact and configuration. Database schema, persisted payloads, messages, and authentication state determine whether old and new versions can coexist. A first write does not automatically make rollback impossible, and an SDK change alone does not create a database migration. Use compatible schema changes and rehearse traffic reversal before cutover.
 
-**Verification limits:** No .NET 11 migration, EF/database upgrade, Azure deployment, or performance comparison was executed. The portable smoke sample and selected runtime corrections were tested on .NET 8/10; version-specific guidance was checked against primary documentation.
+The local check covered this minimal web app. It did not exercise a production migration, EF or database upgrades, Azure deployment or performance.
 
 ## Further primary references
 
