@@ -17,7 +17,7 @@ translatedBy: "claude"
 translationDate: 2026-05-12
 ---
 
-Исправление: `FileNotFoundException: Could not load file or assembly` после `dotnet publish` почти всегда означает, что DLL отсутствует в папке публикации, а не то, что среда выполнения не может её найти. Просмотрите содержимое папки публикации, найдите недостающую сборку по имени и относитесь к этому как к ошибке упаковки. Четыре причины, которые покрывают девяносто процентов реальных сообщений: `ProjectReference` с `Private=false`, `PackageReference` с `PrivateAssets="all"`, trimming, удаляющий сборку, загружаемую через рефлексию, и публикация self-contained против framework-dependent, выбирающая неправильный RID. Установите `COREHOST_TRACE=1`, запустите опубликованный бинарник один раз, и журнал хоста сообщит вам, по какому пути производился поиск.
+Начните с пустой папки вывода. Сравните результат запуска `dotnet run -c Release` и опубликованного приложения. Если оба запуска завершаются ошибкой, сначала проверьте настройки Release. При обычной публикации в папку поищите указанную DLL в этой папке и в `MyApp.deps.json`.
 
 ```text
 Unhandled exception. System.IO.FileNotFoundException: Could not load file or assembly 'Contoso.Shared, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null'. The system cannot find the file specified.
@@ -29,101 +29,101 @@ File name: 'Contoso.Shared, Version=1.0.0.0, Culture=neutral, PublicKeyToken=nul
    at System.Runtime.CompilerServices.TaskAwaiter.ThrowForNonSuccess(Task task)
 ```
 
-Это руководство написано для .NET 11 preview 4 (среда выполнения `Microsoft.NETCore.App` 11.0.0-preview.4) и .NET SDK 11.0.100-preview.4 на Windows, Linux и macOS. Тип исключения, четырёхсоставная идентичность сборки в сообщении и правила поиска хоста не менялись со времён .NET Core 3.0; в .NET 8 и .NET 11 изменился анализатор trimmer, который теперь выдаёт предупреждения `IL2026` / `IL3050` сразу, чтобы вы перестали обнаруживать эту ошибку во время выполнения. Если в сообщении написано `Could not load file or assembly`, а затем `or one of its dependencies`, то отсутствует именно зависимость, а не сборка, названная первой. Прочитайте вторую часть прежде, чем что-либо менять.
+На macOS arm64 с SDK 11.0.100 и средой выполнения 11.0.0 пример выводит `Hello world` в режиме Debug. В сборке Release отсутствует DLL. Если удалить одну строку, заработают и сборка Release, и опубликованное приложение.
 
 ## Почему среда выполнения не находит сборку
 
-Хост .NET (`dotnet.exe` или заглушка apphost, создаваемая рядом с вашим `.exe` при `dotnet publish`) загружает сборки из фиксированного набора путей поиска, выводимых из вашего `<app>.deps.json`. Он не ищет в `PATH`, не ищет в GAC и не возвращается к папке bin проекта, который его собирал. Пути, которые он перебирает по порядку:
-
-1. Каталог apphost (`AppContext.BaseDirectory`).
-2. Каталог общего фреймворка для framework-dependent приложений (`{DOTNET_ROOT}/shared/Microsoft.NETCore.App/{version}`).
-3. Резервные папки NuGet, если разрешение `useNuGet` включено (только в разработке).
-4. Всё, что объявлено в `additionalProbingPaths` внутри `<app>.runtimeconfig.dev.json`, который **отсутствует** в опубликованном приложении.
-
-Когда на машине разработчика сборка лежит в кеше NuGet и runtimeconfig указывает на него, `dotnet run` её находит. У опубликованного приложения нет ни кеша, ни runtimeconfig для разработки, поэтому тот же вызов выбрасывает исключение. Исключение — это сообщение хоста о том, что идентичность сборки в `<app>.deps.json` не разрешается ни в один файл на диске.
-
-Официальная страница Microsoft Learn [Understand dependency loading in .NET](https://learn.microsoft.com/en-us/dotnet/core/dependency-loading/overview) — авторитетный справочник по порядку поиска; [инструкции по host tracing](https://github.com/dotnet/runtime/blob/main/docs/design/features/host-tracing.md) описывают, как выгрузить журнал поиска в файл.
+Хост использует манифест зависимостей приложения и выбранный фреймворк для настройки [стандартного поиска сборок](https://learn.microsoft.com/en-us/dotnet/core/dependency-loading/default-probing). Если зависимость отсутствует в манифесте, трассировка хоста может её не упомянуть. Проверьте условные ссылки, цели сборки и параметры пакетов.
 
 ## Минимальное воспроизведение
 
+Создайте два проекта в пустом каталоге. Все команды выполняйте из этого каталога.
+
+```bash
+dotnet new classlib -n Contoso.Shared -f net11.0 --no-restore
+dotnet new console -n MyApp -f net11.0 --no-restore
+```
+
+Замените содержимое трёх файлов, приведённых ниже.
+
+**`Contoso.Shared/Class1.cs`**
+
+```csharp
+namespace Contoso.Shared;
+
+public sealed class Greeter
+{
+    public string Hello(string name) => $"Hello {name}";
+}
+```
+
+**`MyApp/MyApp.csproj`**
+
 ```xml
-<!-- .NET 11, SDK 11.0.100-preview.4 -->
-<!-- src/MyApp/MyApp.csproj -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
-    <RootNamespace>MyApp</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Contoso.Shared\Contoso.Shared.csproj">
-      <Private>false</Private>
+    <ProjectReference Include="../Contoso.Shared/Contoso.Shared.csproj">
+      <Private Condition="'$(Configuration)' == 'Release'">false</Private>
     </ProjectReference>
   </ItemGroup>
 </Project>
 ```
 
+**`MyApp/Program.cs`**
+
 ```csharp
-// .NET 11, C# 14
+using System;
 using Contoso.Shared;
 
-var greeter = new Greeter();
-Console.WriteLine(greeter.Hello("world"));
+Console.WriteLine(new Greeter().Hello("world"));
 ```
 
-`dotnet run` работает. `dotnet publish -c Release -r win-x64 -o ./out` завершается без ошибок. `./out/MyApp.exe` бросает `Could not load file or assembly 'Contoso.Shared'`. Флаг `<Private>false</Private>` указывает MSBuild не копировать `Contoso.Shared.dll` в выход потребителя, предполагая, что GAC или другой механизм развёртывания её предоставит. Для приложений .NET (Core) GAC не существует, и файл попросту отсутствует.
+Запустите приложение в режиме Debug, опубликуйте сборку Release в новой папке и запустите эту копию.
 
-Это каноническая форма бага: одно свойство где-то в графе проектов говорит MSBuild не включать DLL, и шаг публикации это выполняет. Исправление — найти свойство и убрать его.
+```bash
+dotnet run --project MyApp -c Debug
+dotnet publish MyApp -c Release -o ./out
+dotnet ./out/MyApp.dll
+```
+
+Последняя команда завершается с `FileNotFoundException`. Библиотеки `Contoso.Shared.dll` нет ни в папке `out/`, ни в файле `out/MyApp.deps.json`. Команда `dotnet run --project MyApp -c Release` тоже завершается ошибкой. Условие ограничивает проблему конфигурацией Release. Без него не запустится и Debug.
 
 ## Исправление 1: перестаньте подавлять копирование
 
-Откройте файл проекта родителя недостающей сборки и поищите любое из этих свойств у ссылки:
+Удалите всю строку `<Private ...>false</Private>`, сохранив ссылку на проект. [Private](https://learn.microsoft.com/en-us/visualstudio/msbuild/common-msbuild-project-items#projectreference) управляет параметром «Копировать локально». Повторите публикацию в пустую папку, чтобы старые файлы не повлияли на результат.
 
-```xml
-<!-- These three lines all suppress the copy. Remove them. -->
-<ProjectReference Include="..\Contoso.Shared\Contoso.Shared.csproj">
-  <Private>false</Private>
-</ProjectReference>
-
-<Reference Include="Contoso.Shared">
-  <CopyLocal>false</CopyLocal>
-</Reference>
-
-<PackageReference Include="Some.Library" Version="1.0.0">
-  <PrivateAssets>all</PrivateAssets>
-</PackageReference>
+```bash
+dotnet publish MyApp -c Release -o ./out-fixed
+dotnet ./out-fixed/MyApp.dll
 ```
 
-`Private=false` и `CopyLocal=false` эквивалентны для ссылок на проекты и сборки. `PrivateAssets="all"` у `PackageReference` означает, что актив потребляется во время сборки, но не передаётся потребляющему проекту, поэтому DLL не попадает в `deps.json`. Легитимное применение `PrivateAssets="all"` — пакеты analyzer, генераторов исходного кода и build task (когда среде выполнения DLL не нужна никогда). Если пакет — это `Microsoft.Extensions.Logging.Abstractions` или что-либо, что вы вызываете во время выполнения, флаг проставлен неверно. Уберите его, запустите `dotnet publish` и убедитесь, что DLL теперь лежит рядом с вашим приложением.
+Убедитесь, что файл `out-fixed/Contoso.Shared.dll` существует и команда выводит `Hello world`.
+
+В NuGet параметр `PrivateAssets=all` определяет, что передаётся вышестоящему проекту. Проект с прямой ссылкой на пакет продолжает использовать его ресурсы. Проверьте, не ограничивают ли `IncludeAssets` и `ExcludeAssets` категорию `runtime`.
 
 Страница MS Learn [Controlling dependency assets](https://learn.microsoft.com/en-us/nuget/consume-packages/package-references-in-project-files#controlling-dependency-assets) перечисляет все значения, принимаемые `PrivateAssets`, и что каждое из них отключает.
 
 ## Исправление 2: включите host tracing и прочитайте журнал поиска
 
-Если вы не знаете, какая DLL отсутствует, спросите хост. Установите `COREHOST_TRACE=1` и `COREHOST_TRACEFILE=corehost.log` перед запуском опубликованного бинарника:
+В .NET 10 и более поздних версиях запустите проблемную копию с включённой [трассировкой хоста](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-environment-variables#dotnet_host_trace). Выполните команды в отдельном сеансе PowerShell.
 
 ```powershell
-# Windows, PowerShell, .NET 11
-$env:COREHOST_TRACE = "1"
-$env:COREHOST_TRACE_VERBOSITY = "4"
-$env:COREHOST_TRACEFILE = "corehost.log"
-./out/MyApp.exe
+$env:DOTNET_HOST_TRACE = "1"
+$env:DOTNET_HOST_TRACEFILE = "host-trace.log"
+dotnet ./out/MyApp.dll
 ```
+
+В Bash задайте переменные только для этой команды.
 
 ```bash
-# Linux / macOS, bash, .NET 11
-COREHOST_TRACE=1 COREHOST_TRACE_VERBOSITY=4 COREHOST_TRACEFILE=corehost.log ./out/MyApp
+DOTNET_HOST_TRACE=1 DOTNET_HOST_TRACEFILE=host-trace.log dotnet ./out/MyApp.dll
 ```
 
-Журнал длинный, но искать нужно раздел `Attempting to load`. Каждая попытка записывается с полным путём, который пробовал хост. Последняя неуспешная попытка перед исключением — это ответ:
-
-```text
-Attempting to load: C:\out\Contoso.Shared.dll - false
-Attempting to load: C:\out\runtimes\win-x64\lib\net11.0\Contoso.Shared.dll - false
-File [C:\out\Contoso.Shared.dll] does not exist
-```
-
-Теперь вы знаете, что хост ожидал `Contoso.Shared.dll` непосредственно в папке приложения и не нашёл её. Исправление — сделать так, чтобы вывод публикации содержал файл по этому пути, а не добавлять пути поиска или контексты загрузки.
+Найдите выбранную среду выполнения и путь к `MyApp.deps.json`. В этом примере в журнале нет упоминаний `Contoso.Shared`. В таком случае сравните два манифеста и ссылки на проекты.
 
 ## Исправление 3: когда trimming тихо удаляет сборку
 
@@ -154,6 +154,7 @@ Trimming self-contained приложения на .NET 11 удаляет люб�
 
 ```csharp
 // .NET 11, C# 14
+using System;
 using System.Diagnostics.CodeAnalysis;
 
 public static class PluginLoader
@@ -186,7 +187,7 @@ dotnet publish -c Release -r win-x64 --self-contained true -o ./out
 
 ## Подводные камни и похожие случаи
 
-**`Could not load file or assembly 'X' or one of its dependencies`.** Названная сборка на диске. Одна из её зависимостей — нет. Запустите `dotnet-dump analyze` или `dnSpy` на `X.dll`, чтобы прочитать список её ссылочных сборок, или используйте трассировку хоста из Исправления 2, чтобы найти сбой второго уровня. Рассматривать первое имя как недостающий файл — путь к хождению по кругу.
+**`Could not load file or assembly 'X' or one of its dependencies`.** По одному сообщению нельзя установить, какой DLL не хватает. Проверьте указанную сборку и её зависимости.
 
 **`FileLoadException`, а не `FileNotFoundException`.** `FileLoadException: Could not load file or assembly 'X, Version=2.0.0.0'` означает, что файл присутствует, но версия, культура или public key token не совпадают с запрошенными. Это проблема перенаправления привязки сборок (часто встречается, когда транзитивная зависимость обновлена только на верхнем уровне). Исправление — добавить совпадающую версию в `PackageReference` верхнего уровня, чтобы разрешённый граф схлопнулся в одну версию. Среда выполнения больше не читает binding redirect из `app.config` в .NET (Core); это делала только среда .NET Framework. Если вы перенесли из `app.config`, перенаправления теперь игнорируются, и загружается версия, разрешённая в `deps.json`.
 
@@ -194,13 +195,13 @@ dotnet publish -c Release -r win-x64 --self-contained true -o ./out
 
 **`BadImageFormatException`.** Файл на диске, имя верное, но архитектура неверная (DLL `x86`, загруженная в процесс `x64`, или управляемая DLL, загруженная как нативная). Проверьте RID и `Platform` с обеих сторон. Это смежная категория, а не замаскированный `FileNotFoundException`.
 
-**Публикация в один файл.** При `PublishSingleFile=true` apphost извлекает упакованные сборки во временную папку при первом запуске (`%TEMP%/.net/<appname>/<hash>`). Если вы видите `FileNotFoundException` для сборки, которую видно внутри single-file бандла (`dotnet-bundle list`), самая частая причина — собственный вызов `AssemblyLoadContext.LoadFromAssemblyPath(Assembly.GetExecutingAssembly().Location)`. `Assembly.Location` пуст для single-file бандлов в .NET 6+, поэтому аргумент пути неправильный. Переключитесь на `AppContext.BaseDirectory` или используйте `Assembly.LoadFromAssemblyName` и позвольте хосту найти упакованный файл.
+**Публикация в один файл.** Управляемые сборки обычно загружаются прямо из пакета. В этом случае `Assembly.Location` может быть пустым. Для файлов рядом с приложением используйте `AppContext.BaseDirectory`.
 
 **Развёртывание ASP.NET Core в IIS.** Если публикация поставляет файл, а IIS всё равно бросает исключение, проверьте, что `Identity` пула приложений имеет права на чтение папки публикации и что `aspnetcorev2.dll` имеет актуальную версию (`%programfiles%\IIS\Asp.Net Core Module\V2\aspnetcorev2.dll`). Устаревший ANCM подбирает старый `deps.json`. Это проблема развёртывания, а не сборки.
 
 **Плагины / динамические контексты загрузки.** Если вы загружаете плагины через `AssemblyLoadContext`, контекст плагина не наследует сборки контекста по умолчанию. Плагину, вызывающему `Newtonsoft.Json`, нужна собственная `Newtonsoft.Json.dll` рядом с плагином или `AssemblyDependencyResolver`, построенный из пути к плагину. Форма та же, что и в Исправлении 1, но поверхность — папка плагина, а не папка приложения. Руководство MS Learn [Create a .NET application with plugins](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support) показывает паттерн резолвера от начала до конца.
 
-**Сборка скопировала, публикация — нет.** Publish выполняет другой набор целей MSBuild по сравнению с build (`ComputeFilesToPublish` вместо `BuiltProjectOutputGroup`). `<Content Include="Foo.dll" CopyToOutputDirectory="PreserveNewest" />` кладёт файл в `bin/`, но только `<None Include="Foo.dll"><Pack>true</Pack><CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory></None>` (или `<Content>` с флагом publish) помещает его в папку публикации. Если DLL появляется в `bin/Release/net11.0/`, но не в `bin/Release/net11.0/publish/`, это и есть причина.
+**Сборка скопировала, публикация — нет.** Для файлов содержимого проверьте вычисленное значение `CopyToPublishDirectory`. При необходимости задайте его явно, например `<None Update="settings.json" CopyToPublishDirectory="PreserveNewest" />`.
 
 ## Связанное
 
@@ -213,7 +214,7 @@ dotnet publish -c Release -r win-x64 --self-contained true -o ./out
 ## Источники
 
 - [Understand dependency loading in .NET](https://learn.microsoft.com/en-us/dotnet/core/dependency-loading/overview) (MS Learn)
-- [Host tracing in the .NET runtime host](https://github.com/dotnet/runtime/blob/main/docs/design/features/host-tracing.md) (`dotnet/runtime`)
+- [Host tracing in the .NET runtime host](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-environment-variables#dotnet_host_trace) (Microsoft Learn)
 - [Controlling dependency assets with PackageReference](https://learn.microsoft.com/en-us/nuget/consume-packages/package-references-in-project-files#controlling-dependency-assets) (MS Learn)
 - [Prepare .NET libraries for trimming](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/prepare-libraries-for-trimming) (MS Learn)
 - [`DynamicDependencyAttribute` API reference](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.codeanalysis.dynamicdependencyattribute) (MS Learn)
