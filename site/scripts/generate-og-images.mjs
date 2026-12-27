@@ -23,6 +23,9 @@ const WIDTH = 1200;
 const HEIGHT = 630;
 const SIDE_PADDING = 80;
 const TITLE_WIDTH = WIDTH - 2 * SIDE_PADDING;
+// Satori 0.12 copies this map onto a plain object. Without the explicit
+// empty entry it reserves space for "constructor" but skips the letters.
+const GRAPHEME_IMAGES = { constructor: "" };
 
 function el(type, props, children) {
   return { type, props: { ...(props || {}), children: children ?? null } };
@@ -46,7 +49,7 @@ async function titleBlock(title, fonts) {
   // Measure only risky titles. Satori's layout box stops at maxWidth even
   // when a glyph extends beyond it. Use the actual Inter outlines instead.
   for (;;) {
-    const svg = await satori(block, { width: TITLE_WIDTH, fonts });
+    const svg = await satori(block, { width: TITLE_WIDTH, fonts, graphemeImages: GRAPHEME_IMAGES });
     const image = new Resvg(svg, { font: { loadSystemFonts: false } });
     const bounds = image.getBBox();
     // Keep at least 20px clear at the right edge. Applying break-word
@@ -160,6 +163,7 @@ async function renderPng(fonts, tmpl) {
     width: WIDTH,
     height: HEIGHT,
     fonts,
+    graphemeImages: GRAPHEME_IMAGES,
   });
   const png = new Resvg(svg, {
     fitTo: { mode: "width", value: WIDTH },

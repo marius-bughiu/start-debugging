@@ -51,6 +51,13 @@ test("rebuilds stale previews losslessly and reuses the new cache", async (t) =>
   const cached = run();
   assert.match(cached, /generated=0 skipped=1/);
   assert.doesNotMatch(cached, /wrote default/);
+
+  // With only "constructor" as the title, a blank heading leaves no
+  // white pixels. The blue brand and green footer are both below 220 red.
+  await fs.writeFile(path.resolve(dir, post), "---\ntitle: constructor\n---\n");
+  assert.match(run(), /generated=1 skipped=0/);
+  const { channels } = await sharp(path.join(dir, images[1])).stats();
+  assert.ok(channels[0].max >= 220, "draw the word constructor in the preview");
 });
 
 test("wraps only overflowing identifiers and keeps the full title above the footer", async (t) => {
