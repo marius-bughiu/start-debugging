@@ -1,6 +1,7 @@
 import { t } from "../../i18n";
 import rss from "@astrojs/rss";
 import type { APIContext } from "astro";
+import { rssDescription } from "../../lib/rss.mjs";
 import {
   getPublishedBlogPosts,
   isLocale,
@@ -31,7 +32,7 @@ export async function GET(context: APIContext) {
     site: context.site!.toString(),
     items: posts.map((post) => ({
       title: post.data.title,
-      description: post.data.description ?? "",
+      description: rssDescription(post.data.description),
       pubDate: post.data.pubDate,
       link: urlPathForPost(post),
     })),

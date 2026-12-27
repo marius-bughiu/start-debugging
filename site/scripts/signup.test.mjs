@@ -192,7 +192,8 @@ for (const [lang, [english, pending, plan]] of Object.entries(locales)) {
     const description = home.querySelector('meta[name="description"]').content;
     assert.ok(description.includes(copy["subscribe.rss"]));
     assert.doesNotMatch(home.querySelector("h1").textContent + description, /daily|diarias|diárias|tägliche|ежедневн|日々|毎日/i);
-    for (const doc of [home, page(prefix + "subscribe/"), page(prefix + article + "/"), page(prefix + "about/")]) {
+    const post = page(prefix + article + "/");
+    for (const doc of [home, page(prefix + "subscribe/"), post, page(prefix + "about/")]) {
       assert.equal(doc.documentElement.lang.toLowerCase(), lang);
       assert.ok(doc.querySelector(`.footer-nav a[href="${prefix}subscribe/"]`));
       assert.ok(doc.querySelector(`.primary-nav a[href="${prefix}archive/"]`));
@@ -213,5 +214,8 @@ for (const [lang, [english, pending, plan]] of Object.entries(locales)) {
     const expected = [origin + prefix + article + "/"];
     if (lang === "en") expected.unshift(origin + "/" + recent + "/");
     assert.deepEqual(posts, expected);
+    const item = [...feed.querySelectorAll("item")].find(entry => entry.querySelector("link").textContent === post.URL);
+    const summary = JSDOM.fragment(item.querySelector("description").textContent);
+    assert.equal(summary.textContent, post.querySelector('meta[name="description"]').content);
   });
 }
