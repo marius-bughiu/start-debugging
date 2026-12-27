@@ -12,7 +12,7 @@ tags:
   - "permissions"
 ---
 
-**Short answer:** `--allowedTools` and `--tools` accept several values, so they swallow everything up to the next flag, including your prompt. Since Claude Code 2.1.333 (published 2026-11-30) the launch stops when that happens. Put the whole list in one quoted value and separate the prompt with `--`: `claude -p --allowedTools "Read,Edit,Bash(git log *)" -- "your prompt"`. If the prompt arrives on stdin, quoting the list as one value is enough. On 2.1.333 to 2.1.336, some correct lists were refused too, so update to 2.1.337 or later.
+**Short answer:** `--allowedTools` and `--tools` accept several values, so they swallow everything up to the next flag, including your prompt. Since [Claude Code 2.1.333](/2026/12/claude-code-2-1-333-local-code-review-follows-review-md/) (published 2026-11-30) the launch stops when that happens. Put the whole list in one quoted value and separate the prompt with `--`: `claude -p --allowedTools "Read,Edit,Bash(git log *)" -- "your prompt"`. If the prompt arrives on stdin, quoting the list as one value is enough. On 2.1.333 to 2.1.336, some correct lists were refused too, so update to 2.1.337 or later.
 
 Everything marked "tested" below ran on Claude Code 2.1.337 on macOS, against a local mock of the Messages API that recorded the prompt and tools each launch sent.
 
