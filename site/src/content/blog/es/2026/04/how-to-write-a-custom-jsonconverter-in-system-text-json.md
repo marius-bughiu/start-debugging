@@ -2,6 +2,7 @@
 title: "Cómo escribir un JsonConverter personalizado en System.Text.Json"
 description: "Una guía completa para escribir un JsonConverter<T> personalizado para System.Text.Json en .NET 11: cuándo realmente necesitas uno, cómo navegar correctamente Utf8JsonReader, cómo manejar genéricos con JsonConverterFactory y cómo mantenerlo compatible con AOT."
 pubDate: 2026-04-25
+updatedDate: 2026-12-27
 tags:
   - "csharp"
   - "dotnet"
@@ -64,14 +65,14 @@ public abstract class JsonConverter<T> : JsonConverter
         T value,
         JsonSerializerOptions options) => throw new NotSupportedException();
 
-    public virtual bool HandleNull => false;
+    public virtual bool HandleNull { get; }
 }
 ```
 
 Dos cosas en esta firma son fáciles de equivocar:
 
 1. `Read` recibe `Utf8JsonReader` por `ref`. El reader es una struct mutable que posee el cursor. Si lo pasas a un método auxiliar, pásalo por `ref` también, de lo contrario el cursor del llamador no avanzará y leerás el mismo token para siempre.
-2. `HandleNull` por defecto es `false`, lo que significa que el serializador devolverá `default(T)` para `null` JSON y nunca llamará a tu convertidor. Si necesitas mapear `null` a un valor no predeterminado (o distinguir "ausente" de "null"), establece `HandleNull => true` y verifica `reader.TokenType == JsonTokenType.Null` tú mismo.
+2. Por defecto, el serializador [se encarga de `null`](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/converters-how-to#handle-null-values) al leer o escribir tipos de referencia y tipos de valor que admiten valores nulos (`Nullable<T>`). Si el tipo de valor no admite valores nulos, pasa `JsonTokenType.Null` a `Read`.
 
 El contrato completo está documentado en la página oficial de MS Learn sobre [escribir convertidores personalizados](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/converters-how-to). El resto de este artículo es la versión práctica.
 
@@ -152,6 +153,35 @@ Algunos detalles que vale la pena mencionar:
 - `reader.GetString()` materializa una `string` administrada. Si estás deserializando millones de registros y el valor analizado es de corta duración, prefiere `reader.ValueSpan` (bytes UTF-8) más `Utf8Parser` para evitar la asignación.
 - `writer.WriteStringValue(ReadOnlySpan<char>)` codifica en UTF-8 directamente en el búfer agrupado del writer. No hay una `string` intermedia. Esa sobrecarga, junto con `WriteStringValue(ReadOnlySpan<byte> utf8)`, es el camino económico.
 - `JsonException` es la excepción canónica de "los datos están mal". El serializador la envuelve con información de línea y posición antes de que llegue al llamador, así que no necesitas agregar ninguna.
+
+### ¿Qué pasa si el precio es null?
+
+Pon los dos tipos anteriores en `Money.cs`, con las directivas `using` al principio. Prueba este `Program.cs` en una aplicación de consola de .NET 10 u 11.
+
+```csharp
+using System.Text.Json;
+
+var options = new JsonSerializerOptions();
+options.Converters.Add(new MoneyJsonConverter());
+
+var price = JsonSerializer.Deserialize<Money?>("null", options);
+Console.WriteLine(price is null); // True
+
+try
+{
+    JsonSerializer.Deserialize<Money>("null", options);
+}
+catch (JsonException ex)
+{
+    Console.WriteLine(ex.Message);
+}
+```
+
+Con `Money?`, el serializador devuelve `null` sin llamar a `MoneyJsonConverter`. Con `Money`, `Read` recibe `JsonTokenType.Null` y lanza una `JsonException` porque esperaba una cadena. El bloque `catch` imprime `Expected string for Money, got Null.`
+
+Si quieres rechazar `null` incluso para `Money?`, registra un convertidor que herede de `JsonConverter<Money?>`. Añade `public override bool HandleNull => true;` y comprueba si el token es `JsonTokenType.Null` en `Read` y si se cumple `value is null` en `Write`. El convertidor de `Money` del ejemplo no necesita sobrescribir `HandleNull`.
+
+¿Y si falta la propiedad? Con `public Money Price { get; set; }`, `{}` deja `Price` en `default(Money)` porque el convertidor no tiene ningún token que leer. `{"Price":null}` provoca la misma excepción que antes.
 
 ## Leer correctamente: disciplina del cursor
 

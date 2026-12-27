@@ -2,6 +2,7 @@
 title: "Como escrever um JsonConverter customizado em System.Text.Json"
 description: "Um guia completo para escrever JsonConverter<T> customizado para System.Text.Json no .NET 11: quando você realmente precisa de um, como navegar pelo Utf8JsonReader corretamente, como lidar com tipos genéricos usando JsonConverterFactory e como manter compatibilidade com AOT."
 pubDate: 2026-04-25
+updatedDate: 2026-12-27
 tags:
   - "csharp"
   - "dotnet"
@@ -64,14 +65,14 @@ public abstract class JsonConverter<T> : JsonConverter
         T value,
         JsonSerializerOptions options) => throw new NotSupportedException();
 
-    public virtual bool HandleNull => false;
+    public virtual bool HandleNull { get; }
 }
 ```
 
 Duas coisas nessa assinatura são fáceis de errar:
 
 1. `Read` recebe `Utf8JsonReader` por `ref`. O reader é uma struct mutável que detém o cursor. Se você passá-lo para um método auxiliar, passe-o por `ref` também, caso contrário o cursor do chamador não avançará e você lerá o mesmo token para sempre.
-2. `HandleNull` por padrão é `false`, o que significa que o serializador retornará `default(T)` para JSON `null` e nunca chamará seu conversor. Se você precisa mapear `null` para um valor não padrão (ou distinguir "ausente" de "null"), defina `HandleNull => true` e verifique `reader.TokenType == JsonTokenType.Null` por conta própria.
+2. Por padrão, o próprio serializador [trata `null`](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/converters-how-to#handle-null-values) ao ler ou gravar tipos de referência e tipos de valor anuláveis (`Nullable<T>`). Para um tipo de valor não anulável, ele passa `JsonTokenType.Null` para `Read`.
 
 O contrato completo está documentado na página oficial do MS Learn sobre [como escrever conversores customizados](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/converters-how-to). O resto deste post é a versão prática.
 
@@ -152,6 +153,35 @@ Alguns detalhes que vale a pena destacar:
 - `reader.GetString()` materializa uma `string` gerenciada. Se você está desserializando milhões de registros e o valor analisado tem vida curta, prefira `reader.ValueSpan` (bytes UTF-8) mais `Utf8Parser` para evitar a alocação.
 - `writer.WriteStringValue(ReadOnlySpan<char>)` codifica em UTF-8 diretamente no buffer agrupado do writer. Não há `string` intermediária. Essa sobrecarga, junto com `WriteStringValue(ReadOnlySpan<byte> utf8)`, é o caminho barato.
 - `JsonException` é a exceção canônica para "os dados estão errados". O serializador a envolve com informações de linha e posição antes que ela chegue ao chamador, então você não precisa adicionar nenhuma.
+
+### O que acontece se o preço for null?
+
+Coloque os dois tipos acima em `Money.cs`, com as diretivas `using` no início do arquivo. Experimente este `Program.cs` em um aplicativo de console do .NET 10 ou 11.
+
+```csharp
+using System.Text.Json;
+
+var options = new JsonSerializerOptions();
+options.Converters.Add(new MoneyJsonConverter());
+
+var price = JsonSerializer.Deserialize<Money?>("null", options);
+Console.WriteLine(price is null); // True
+
+try
+{
+    JsonSerializer.Deserialize<Money>("null", options);
+}
+catch (JsonException ex)
+{
+    Console.WriteLine(ex.Message);
+}
+```
+
+Com `Money?`, o serializador retorna `null` sem chamar `MoneyJsonConverter`. Com `Money`, `Read` recebe `JsonTokenType.Null` e lança uma `JsonException` porque esperava uma string. O bloco `catch` imprime `Expected string for Money, got Null.`
+
+Se quiser rejeitar `null` até mesmo para `Money?`, registre um conversor que herde de `JsonConverter<Money?>`. Adicione `public override bool HandleNull => true;` e verifique se o token é `JsonTokenType.Null` em `Read` e se `value is null` é verdadeiro em `Write`. O conversor de `Money` do exemplo não precisa sobrescrever `HandleNull`.
+
+E se a propriedade estiver ausente? Com `public Money Price { get; set; }`, `{}` mantém `Price` em `default(Money)` porque o conversor não tem nenhum token para ler. `{"Price":null}` gera a mesma exceção do exemplo.
 
 ## Lendo corretamente: disciplina de cursor
 

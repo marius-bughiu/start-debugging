@@ -2,6 +2,7 @@
 title: "Как написать пользовательский JsonConverter в System.Text.Json"
 description: "Полное руководство по написанию пользовательского JsonConverter<T> для System.Text.Json в .NET 11: когда он действительно нужен, как корректно работать с Utf8JsonReader, как обрабатывать обобщённые типы с помощью JsonConverterFactory и как оставаться совместимым с AOT."
 pubDate: 2026-04-25
+updatedDate: 2026-12-27
 tags:
   - "csharp"
   - "dotnet"
@@ -64,14 +65,14 @@ public abstract class JsonConverter<T> : JsonConverter
         T value,
         JsonSerializerOptions options) => throw new NotSupportedException();
 
-    public virtual bool HandleNull => false;
+    public virtual bool HandleNull { get; }
 }
 ```
 
 В этой сигнатуре две вещи легко сделать неправильно:
 
 1. `Read` получает `Utf8JsonReader` по `ref`. Читатель -- это изменяемая структура, владеющая курсором. Если вы передаёте его во вспомогательный метод, передавайте также по `ref`, иначе курсор вызывающего не продвинется и вы будете читать один и тот же токен бесконечно.
-2. `HandleNull` по умолчанию равен `false`, что означает, что сериализатор вернёт `default(T)` для JSON `null` и никогда не вызовет ваш конвертер. Если вам нужно сопоставить `null` со значением, отличным от значения по умолчанию (или различать "отсутствует" и "null"), установите `HandleNull => true` и проверяйте `reader.TokenType == JsonTokenType.Null` самостоятельно.
+2. При чтении и записи ссылочных типов и типов значений, допускающих `null` (`Nullable<T>`), сериализатор по умолчанию [сам обрабатывает `null`](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/converters-how-to#handle-null-values). Если тип значения не допускает `null`, сериализатор передаёт `JsonTokenType.Null` в `Read`.
 
 Полный контракт описан на официальной странице MS Learn о [написании пользовательских конвертеров](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/converters-how-to). Остальная часть этого поста -- практическая версия.
 
@@ -152,6 +153,35 @@ public sealed class MoneyJsonConverter : JsonConverter<Money>
 - `reader.GetString()` материализует управляемую `string`. Если вы десериализуете миллионы записей, а разобранное значение недолговечно, предпочтите `reader.ValueSpan` (UTF-8 байты) плюс `Utf8Parser`, чтобы избежать выделения памяти.
 - `writer.WriteStringValue(ReadOnlySpan<char>)` кодирует в UTF-8 напрямую в пулированный буфер писателя. Промежуточной `string` нет. Эта перегрузка плюс `WriteStringValue(ReadOnlySpan<byte> utf8)` -- дешёвый путь.
 - `JsonException` -- каноническое исключение "данные неверны". Сериализатор оборачивает его информацией о строке и позиции до того, как оно достигнет вызывающего, так что вам не нужно ничего добавлять.
+
+### Что произойдёт, если цена равна null?
+
+Поместите оба типа из примера в `Money.cs`, а директивы `using` перенесите в начало файла. Попробуйте запустить такой `Program.cs` в консольном приложении на .NET 10 или 11.
+
+```csharp
+using System.Text.Json;
+
+var options = new JsonSerializerOptions();
+options.Converters.Add(new MoneyJsonConverter());
+
+var price = JsonSerializer.Deserialize<Money?>("null", options);
+Console.WriteLine(price is null); // True
+
+try
+{
+    JsonSerializer.Deserialize<Money>("null", options);
+}
+catch (JsonException ex)
+{
+    Console.WriteLine(ex.Message);
+}
+```
+
+Для `Money?` сериализатор возвращает `null`, не вызывая `MoneyJsonConverter`. Для `Money` метод `Read` получает `JsonTokenType.Null` и выбрасывает `JsonException`, поскольку ожидает строку. Блок `catch` выведет `Expected string for Money, got Null.`
+
+Чтобы отклонять `null` даже для `Money?`, зарегистрируйте конвертер, унаследованный от `JsonConverter<Money?>`. Добавьте в него `public override bool HandleNull => true;` и проверяйте тип токена `JsonTokenType.Null` в `Read` и условие `value is null` в `Write`. В конвертере для `Money` из примера переопределять `HandleNull` не нужно.
+
+А если свойство отсутствует? При объявлении `public Money Price { get; set; }` после чтения `{}` у свойства `Price` останется значение `default(Money)`, так как у конвертера нет токена для чтения. При чтении `{"Price":null}` возникнет то же исключение, что и в примере выше.
 
 ## Корректное чтение: дисциплина курсора
 
