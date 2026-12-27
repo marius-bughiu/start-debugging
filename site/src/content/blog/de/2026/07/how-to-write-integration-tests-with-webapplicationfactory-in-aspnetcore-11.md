@@ -1,6 +1,6 @@
 ---
 title: "Integrationstests mit WebApplicationFactory<T> in ASP.NET Core 11 schreiben"
-description: "Vollständiger Leitfaden zu WebApplicationFactory<TEntryPoint> in ASP.NET Core 11: den Program-Einstiegspunkt erreichbar machen, ConfigureTestServices gegenüber ConfigureWebHost, die EF-Core-Registrierung über IDbContextOptionsConfiguration ersetzen, der neue Hook ConfigureHostApplicationBuilder in .NET 11 Preview 6, simulierte Authentifizierung, WebApplicationFactoryClientOptions und UseKestrel, wenn ein echter Port nötig ist."
+description: "Vollständiger Leitfaden zu WebApplicationFactory<TEntryPoint> in ASP.NET Core 11: den Program-Einstiegspunkt erreichbar machen, ConfigureTestServices gegenüber ConfigureWebHost, die EF-Core-Registrierung über IDbContextOptionsConfiguration ersetzen, frühe Konfiguration mit ConfigureWebApplicationBuilder, simulierte Authentifizierung, WebApplicationFactoryClientOptions und UseKestrel, wenn ein echter Port nötig ist."
 pubDate: 2026-07-26
 template: how-to
 tags:
@@ -17,7 +17,7 @@ translatedBy: "claude"
 translationDate: 2026-07-26
 ---
 
-Um einen Integrationstest mit `WebApplicationFactory<TEntryPoint>` in ASP.NET Core 11 zu schreiben, referenzieren Sie `Microsoft.AspNetCore.Mvc.Testing` im Testprojekt, machen den Einstiegspunkt der Anwendung erreichbar, indem Sie `public partial class Program { }` an das Ende von `Program.cs` setzen, injizieren dann `WebApplicationFactory<Program>` über `IClassFixture<T>` in eine xUnit-Testklasse und rufen `CreateClient()` auf. Dieser `HttpClient` spricht mit Ihrer echten Middleware-Pipeline und Ihrem echten Dependency-Injection-Container über einen In-Memory-Transport, ohne Socket, ohne Port und ohne `dotnet run`. Alles Weitere (einen Dienst durch ein Testdouble ersetzen, EF Core auf eine andere Datenbank zeigen lassen, einen authentifizierten Benutzer simulieren) passiert in `ConfigureWebHost` oder `WithWebHostBuilder`. Dieser Beitrag zielt auf .NET 11 (zum Zeitpunkt des Schreibens Preview 6, GA im November 2026) mit C# 14 und weist auf die beiden seit .NET 9 neuen APIs hin: `UseKestrel` aus .NET 10 und `ConfigureHostApplicationBuilder` aus .NET 11 Preview 6. Alles andere läuft unverändert unter .NET 8, 9 und 10.
+Um einen Integrationstest mit `WebApplicationFactory<TEntryPoint>` in ASP.NET Core 11 zu schreiben, referenzieren Sie `Microsoft.AspNetCore.Mvc.Testing` im Testprojekt, machen den Einstiegspunkt der Anwendung erreichbar, indem Sie `public partial class Program { }` an das Ende von `Program.cs` setzen, injizieren dann `WebApplicationFactory<Program>` über `IClassFixture<T>` in eine xUnit-Testklasse und rufen `CreateClient()` auf. Dieser `HttpClient` spricht mit Ihrer echten Middleware-Pipeline und Ihrem echten Dependency-Injection-Container über einen In-Memory-Transport, ohne Socket, ohne Port und ohne `dotnet run`. Die Beispiele verwenden .NET 11 und C# 14. Ersetzen Sie Dienste über `ConfigureWebHost` oder `WithWebHostBuilder`. Für Einstellungen, die Ihre Anwendung direkt nach der Rückkehr von `WebApplication.CreateBuilder` liest, überschreiben Sie `ConfigureWebApplicationBuilder`.
 
 ## Was die Factory tatsächlich startet
 
@@ -34,16 +34,24 @@ Der letzte Punkt ist der eigentliche Nutzen. Ein Unittest sagt Ihnen, dass ein H
 1. Legen Sie ein Testprojekt an und referenzieren Sie `Microsoft.AspNetCore.Mvc.Testing` sowie das Projekt der zu testenden Anwendung.
 2. Legen Sie den Einstiegspunkt offen, indem Sie `public partial class Program { }` an die `Program.cs` der Anwendung anhängen.
 3. Injizieren Sie `WebApplicationFactory<Program>` über `IClassFixture<T>` in die Testklasse und rufen Sie `CreateClient()` auf.
-4. Leiten Sie eine eigene Factory ab und überschreiben Sie `ConfigureWebHost`, wenn Sie Dienste oder Konfiguration ersetzen müssen.
+4. Überschreiben Sie in einer eigenen Factory `ConfigureWebHost`, um Dienste zu ersetzen, oder `ConfigureWebApplicationBuilder`, um die Konfiguration frühzeitig anzupassen.
 5. Verwenden Sie `WithWebHostBuilder` für Überschreibungen einzelner Tests, die nicht in den Rest der Klasse übertreten sollen.
 6. Setzen Sie gemeinsamen Zustand zwischen den Tests zurück, da Host und Singletons über das gesamte Fixture geteilt werden.
 
 ## Die Pakete
 
 ```xml
-<!-- .NET 11 preview 6, test project -->
+<PropertyGroup>
+  <TargetFramework>net11.0</TargetFramework>
+  <OutputType>Exe</OutputType>
+  <ImplicitUsings>enable</ImplicitUsings>
+  <Nullable>enable</Nullable>
+</PropertyGroup>
+
 <ItemGroup>
-  <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0-preview.6.*" />
+  <Using Include="Xunit" />
+  <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
+  <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
   <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.0" />
   <PackageReference Include="xunit.v3" Version="3.1.0" />
   <PackageReference Include="xunit.runner.visualstudio" Version="3.1.0" />
@@ -54,7 +62,7 @@ Der letzte Punkt ist der eigentliche Nutzen. Ein Unittest sagt Ihnen, dass ein H
 </ItemGroup>
 ```
 
-Unter .NET 10 verwenden Sie die stabile Version `10.0.0` von `Microsoft.AspNetCore.Mvc.Testing`. Wenn Sie xUnit v2 noch nicht verlassen haben, funktioniert `xunit` 2.9.x für alles Folgende identisch, mit Ausnahme der Signatur von `IAsyncLifetime`, die im Abschnitt zum Lebenszyklus behandelt wird.
+Fügen Sie diese Gruppen in die Projektdatei des xUnit-v3-Testprojekts ein. Das SQLite-Paket benötigen Sie nur für das EF-Core-Beispiel. Stimmen Sie die Versionen der EF-Core-Provider auf die Anwendung ab.
 
 `Microsoft.AspNetCore.Mvc.Testing` ist trotz des Namens nicht MVC-spezifisch. Es funktioniert für Minimal APIs, Controller, Razor Pages und Blazor Server. Es liefert außerdem ein MSBuild-Target mit, das ein `WebApplicationFactoryContentRootAttribute` in das Test-Assembly schreibt, damit die Factory den Content Root der Anwendung findet, was für statische Dateien und Razor-Views wichtig ist.
 
@@ -134,6 +142,7 @@ Sobald Sie ein gefälschtes Zahlungs-Gateway oder eine andere Datenbank brauchen
 // .NET 11, C# 14
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -188,28 +197,55 @@ in a service provider. If possible, ensure that Entity Framework is managing its
 service provider by removing the call to UseInternalServiceProvider.
 ```
 
-In EF Core 9, 10 und 11 ist diese Registrierung zu entfernen:
+Wenn die Anwendung SQL Server über `AddDbContext<OrdersDbContext>` einbindet, ersetzt diese xUnit-v3-Fixture die Providerkonfiguration und erstellt das Schema über die Testverbindung. Importieren Sie den Namespace der Anwendung, der `OrdersDbContext` enthält.
 
 ```csharp
-// .NET 11, EF Core 11
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
-builder.ConfigureTestServices(services =>
+public sealed class SqliteOrdersFactory
+    : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    var registrations = services
-        .Where(d => d.ServiceType ==
-            typeof(IDbContextOptionsConfiguration<OrdersDbContext>))
-        .ToList();
+    private readonly SqliteConnection _connection = new("Data Source=:memory:");
 
-    foreach (var registration in registrations)
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        services.Remove(registration);
+        builder.UseEnvironment("Testing");
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IDbContextOptionsConfiguration<OrdersDbContext>>();
+            services.AddDbContext<OrdersDbContext>(options =>
+                options.UseSqlite(_connection));
+        });
     }
 
-    services.AddDbContext<OrdersDbContext>(options =>
-        options.UseSqlite(_connection));
-});
+    public async ValueTask InitializeAsync()
+    {
+        await _connection.OpenAsync();
+        await using var scope = Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+        Assert.Same(_connection, db.Database.GetDbConnection());
+        await db.Database.EnsureCreatedAsync();
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await base.DisposeAsync();
+        }
+        finally
+        {
+            await _connection.DisposeAsync();
+        }
+    }
+}
 ```
 
 Beachten Sie, dass die SQLite-Verbindung ein Feld der Factory ist, einmal geöffnet und offen gehalten, denn eine SQLite-Datenbank im Arbeitsspeicher wird zerstört, sobald ihre letzte Verbindung schließt. Greifen Sie hier nicht zum In-Memory-Provider von EF Core: Er hat keine relationale Semantik, Fremdschlüssel, Eindeutigkeitsbedingungen und Spaltentypen bleiben also ungeprüft. Wenn der Test belegen soll, dass eine Bedingung greift, führen Sie ihn gegen die echte Engine aus, wie in [Integrationstests gegen einen echten SQL Server mit Testcontainers](/de/2026/05/how-to-write-integration-tests-against-real-sql-server-with-testcontainers/) beschrieben, und sehen Sie sich [DbContext simulieren, ohne die Änderungsverfolgung zu brechen](/de/2026/04/how-to-mock-dbcontext-without-breaking-change-tracking/) für die Fälle an, in denen eine Datenbank wirklich zu viel des Guten ist.
@@ -218,25 +254,24 @@ Beachten Sie, dass die SQLite-Verbindung ein Feld der Factory ist, einmal geöff
 
 `UseEnvironment("Testing")` ist der günstigste Hebel: `IWebHostEnvironment.EnvironmentName` liefert dann `Testing`, `appsettings.Testing.json` wird geladen, falls vorhanden, und Produktionscode kann über `env.IsProduction()` verzweigen, ohne Sonderfälle für Tests.
 
-Bei einzelnen Einstellungen ist der Zeitpunkt der Überschreibung das Heikle. `ConfigureAppConfiguration` innerhalb von `ConfigureWebHost` läuft, nachdem `WebApplication.CreateBuilder` bereits zurückgekehrt ist. Ein dort ergänzter Wert ist damit für jeden Code in `Program.cs` unsichtbar, der `builder.Configuration` beim Start liest, und dazu zählen die meisten `AddOptions`- und `Bind`-Aufrufe. .NET 11 Preview 6 ergänzt einen Hook, der früh genug läuft:
+Angenommen, `Program.cs` liest `builder.Configuration["Features:UseNewPricing"]` direkt nach `WebApplication.CreateBuilder(args)` aus. Ein späterer Aufruf von `ConfigureAppConfiguration` kann den bereits gespeicherten Wert nicht mehr ändern. Fügen Sie in ASP.NET Core 11 die folgende Methode in `SqliteOrdersFactory` ein und importieren Sie `Microsoft.Extensions.Hosting` und `Microsoft.Extensions.Configuration`.
 
 ```csharp
-// .NET 11 preview 6 and later
 private static readonly KeyValuePair<string, string?>[] s_settings =
 [
     new("Payments:Endpoint", "https://localhost/stub"),
     new("Features:UseNewPricing", "true"),
 ];
 
-protected override void ConfigureHostApplicationBuilder(
+protected override void ConfigureWebApplicationBuilder(
     IHostApplicationBuilder hostApplicationBuilder)
 {
+    base.ConfigureWebApplicationBuilder(hostApplicationBuilder);
     hostApplicationBuilder.Configuration.AddInMemoryCollection(s_settings);
-    base.ConfigureHostApplicationBuilder(hostApplicationBuilder);
 }
 ```
 
-Die Konfigurationsquelle steht bereit, bevor `CreateBuilder` zurückkehrt, der Startcode sieht sie also. Unter .NET 10 und früher entspricht dem, `CreateHost` zu überschreiben und `builder.ConfigureHostConfiguration(...)` vor `base.CreateHost(builder)` aufzurufen, oder schlicht Umgebungsvariablen im Testprozess zu setzen, bevor der Host gebaut wird.
+`ConfigureWebApplicationBuilder` wird während des Aufrufs von `WebApplication.CreateBuilder` ausgeführt. Schon der erste Zugriff liefert daher `"true"`. Der Parameter der Methode hat den Typ `IHostApplicationBuilder`.
 
 ## Einen authentifizierten Benutzer simulieren
 
@@ -315,20 +350,23 @@ await page.GotoAsync(client.BaseAddress!.ToString());
 
 ## Lebensdauer, Freigabe und gemeinsamer Zustand
 
-`WebApplicationFactory<T>` ist disposable, und xUnit gibt das Fixture für Sie frei. Wenn Ihre Factory zusätzliche Ressourcen besitzt (eine SQLite-Verbindung, einen Container, ein temporäres Verzeichnis), implementieren Sie `IAsyncLifetime` darauf. In xUnit v3 leitet die Schnittstelle von `IAsyncDisposable` ab und beide Methoden liefern `ValueTask`, die v2-Signaturen mit `Task` kompilieren nach einer Migration also nicht mehr:
+Mit `IClassFixture<SqliteOrdersFactory>` ruft xUnit v3 vor dem ersten Test `InitializeAsync` und nach dem letzten Test `DisposeAsync` auf. Beide Methoden geben `ValueTask` zurück. Die Factory beendet den Host, bevor sie die Verbindung schließt. Dieser Test setzt ein `DbSet` namens `Orders` und eine leere Datenbank ohne Anfangsdaten voraus.
 
 ```csharp
-// xUnit v3
-public sealed class OrdersApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+public sealed class OrdersDatabaseTests(SqliteOrdersFactory factory)
+    : IClassFixture<SqliteOrdersFactory>
 {
-    private readonly SqliteConnection _connection = new("DataSource=:memory:");
-
-    public async ValueTask InitializeAsync() => await _connection.OpenAsync();
-
-    public override async ValueTask DisposeAsync()
+    [Fact]
+    public async Task Can_query_orders_in_sqlite()
     {
-        await _connection.DisposeAsync();
-        await base.DisposeAsync();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+
+        Assert.True(db.Database.IsSqlite());
+        Assert.False(await db.Orders.AnyAsync(TestContext.Current.CancellationToken));
     }
 }
 ```
@@ -339,7 +377,7 @@ Für alles, was von der Uhr abhängt, gilt: nicht schlafen. Registrieren Sie `Ti
 
 Eine letzte Falle: `xunit.runner.visualstudio` erstellt in manchen Konfigurationen standardmäßig Shadow Copies der Test-Assemblies, was die Ermittlung des Content Root bricht, auf die statische Dateien und Razor-Views angewiesen sind. Wenn eine Seite in der Produktion rendert, im Test aber 404 liefert, ergänzen Sie `xunit.runner.json` mit `"shadowCopy": false` und lassen es in das Ausgabeverzeichnis kopieren.
 
-Das mentale Modell, das all das zusammenhält: `WebApplicationFactory` ist Ihr Produktionshost mit genau zwei Änderungen, der Serverimplementierung und dem, was Sie in `ConfigureTestServices` bewusst überschreiben. Jede Überraschung, die sie produziert, geht auf etwas in Ihrem echten Startpfad zurück, von dem Sie vergessen hatten, dass es ausgeführt wird.
+`WebApplicationFactory` führt Ihren echten Startcode aus. Prüfen Sie bei unerwarteten Werten, wann `Program.cs` sie liest. `ConfigureWebApplicationBuilder` greift bereits während der Erstellung des Builders ein. Mit `ConfigureTestServices` ersetzen Sie anschließend registrierte Dienste.
 
 ## Verwandte Beiträge
 
@@ -353,6 +391,7 @@ Das mentale Modell, das all das zusammenhält: `WebApplicationFactory` ist Ihr P
 ## Quellen
 
 - [Integrationstests in ASP.NET Core (Microsoft Learn)](https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests)
+- [WebApplicationFactory&lt;TEntryPoint&gt;.ConfigureWebApplicationBuilder (API-Referenz)](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.testing.webapplicationfactory-1.configurewebapplicationbuilder?view=aspnetcore-11.0)
 - [WebApplicationFactory&lt;TEntryPoint&gt;.UseKestrel (API-Referenz)](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.testing.webapplicationfactory-1.usekestrel)
 - [Quellcode von WebApplicationFactory.cs (dotnet/aspnetcore)](https://github.com/dotnet/aspnetcore/blob/main/src/Mvc/Mvc.Testing/src/WebApplicationFactory.cs)
 - [IDbContextOptionsConfiguration&lt;TContext&gt; (EF-Core-API-Referenz)](https://learn.microsoft.com/en-us/dotnet/api/microsoft.entityframeworkcore.infrastructure.idbcontextoptionsconfiguration-1)
