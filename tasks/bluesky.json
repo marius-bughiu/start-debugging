@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/mysqlconnector-3-1-0-fixes-verifyfull-tls-bypass-and-auth-relay",
+    "text": "MySqlConnector's VerifyFull could accept forged certs via SslCa. 3.1.0 fixes it; NuGet audit misses 3.0.0 for now."
   }
 ]
