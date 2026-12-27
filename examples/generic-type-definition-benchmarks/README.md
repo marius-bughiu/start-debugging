@@ -1,6 +1,6 @@
 # GetGenericTypeDefinition benchmark
 
-Requires the .NET 8 SDK/runtime. Package version: BenchmarkDotNet 0.13.12.
+Use the .NET 8, 10 or 11 SDK. The project pins BenchmarkDotNet 0.13.12. The `net8.0` build runs on the next higher installed major runtime if .NET 8 is absent. Check the runtime shown in the benchmark report before interpreting results.
 
 ```sh
 dotnet run -c Release -f net8.0 -- --verify
@@ -8,7 +8,7 @@ dotnet run -c Release -f net8.0 -- --job Dry --filter '*'
 dotnet run -c Release -f net8.0 -- --filter '*'
 ```
 
-For the historical comparison, install both .NET 7 and .NET 8 runtimes, then run:
+For the historical comparison, install **both .NET 7 and .NET 8 runtimes**. The project keeps the out-of-support `net7.0` target for this comparison, so you may see warning `NETSDK1138`. Confirm that the report shows two distinct runtimes, .NET 7 and .NET 8. Running both builds on a newer runtime cannot reproduce this comparison.
 
 ```sh
 dotnet run -c Release -f net8.0 -- --runtimes net7.0 net8.0 --filter '*'

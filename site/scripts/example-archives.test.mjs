@@ -27,6 +27,28 @@ test("all article downloads contain their complete declared source and license, 
     assert.deepEqual(bytes, await buildExampleArchive(directory, example, path.join(directory, "../LICENSE")), "archive should be deterministic");
   }
 });
+test("the .NET 10 and 11 downloads retain their original targets and permit major runtime fallback", async () => {
+  const targets = {
+    "unsafe-accessor": "<TargetFramework>net8.0</TargetFramework>",
+    "unsafe-accessor-benchmarks": "<TargetFramework>net8.0</TargetFramework>",
+    "generic-type-definition-benchmarks": "<TargetFrameworks>net7.0;net8.0</TargetFrameworks>",
+    "process-wait": "<TargetFrameworks>net8.0;net10.0</TargetFrameworks>",
+    "system-text-json-options": "<TargetFramework>$(ExampleTargetFramework)</TargetFramework>",
+    "windows-screenshot": "<TargetFramework>net8.0-windows</TargetFramework>",
+  };
+  const manifest = await readExampleManifest(directory);
+  for (const [slug, target] of Object.entries(targets)) {
+    const example = manifest.find((entry) => entry.slug === slug);
+    assert.ok(example, `missing example: ${slug}`);
+    const zip = unzipSync(await buildExampleArchive(directory, example, path.join(directory, "../LICENSE")));
+    const project = example.files.find((file) => file.endsWith(".csproj"));
+    assert.ok(project, `missing project: ${slug}`);
+    const xml = strFromU8(zip[`${slug}/${project}`]).replace(/<!--[\s\S]*?-->/g, "");
+    assert.ok(xml.includes(target), `${slug} should retain ${target}`);
+    assert.match(xml, /<RollForward>\s*Major\s*<\/RollForward>/, `${slug} should allow major runtime fallback`);
+  }
+});
+
 test("manifest and archive paths cannot include arbitrary files outside an example", async () => {
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "example-archive-"));
   try {

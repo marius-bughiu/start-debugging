@@ -17,7 +17,7 @@ Usa `process.WaitForExit()` para bloquear el hilo actual hasta que termine un pr
 
 ## Ejecutar el ejemplo completo
 
-[Descarga el proyecto ejecutable process-wait](/examples/process-wait.zip). Descomprímelo y ejecuta estos comandos desde su carpeta con el SDK de .NET 10. El comando de .NET 8 también requiere el runtime de .NET 8:
+[Descarga el proyecto ejecutable process-wait](/examples/process-wait.zip). Descomprime el ZIP y ejecuta ambos comandos desde la carpeta del proyecto con el SDK de .NET 10 u 11. Cada compilación usa el entorno de ejecución de destino si está disponible. Si falta, usa la siguiente versión principal instalada. Para probar específicamente el comportamiento de .NET 8, instala el entorno de ejecución de .NET 8.
 
 ```sh
 dotnet run -c Release -f net10.0

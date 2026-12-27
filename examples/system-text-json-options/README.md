@@ -1,6 +1,6 @@
 # System.Text.Json options and generated metadata
 
-Requires the .NET 8 runtime and the .NET 8 SDK or newer. Installing only a newer major runtime does not satisfy a `net8.0` application's default runtime requirement. There are no additional package dependencies.
+Use the .NET 8, 10 or 11 SDK. The default `net8.0` build uses .NET 8 when available and otherwise runs on the next higher installed major runtime. There are no additional package dependencies.
 
 From this folder:
 
@@ -16,14 +16,14 @@ The default project setting disables reflection defaults. To exercise the same c
 dotnet run -c Release --property:JsonSerializerIsReflectionEnabledByDefault=true
 ```
 
-To build and execute against .NET 10 instead, install its SDK/runtime and select the project's alternate target:
+To build the alternate `net10.0` target, use the .NET 10 or 11 SDK.
 
 ```sh
 dotnet run -c Release --property:ExampleTargetFramework=net10.0
 dotnet run -c Release --property:ExampleTargetFramework=net10.0 --property:JsonSerializerIsReflectionEnabledByDefault=true
 ```
 
-`ExampleTargetFramework` defaults to `net8.0`. It changes the build target; it does not enable runtime roll-forward or make a .NET 8 binary into a .NET 10 build.
+`ExampleTargetFramework` selects which reference assemblies the compiler uses. Runtime selection is separate. With only .NET 11 installed, both builds run on .NET 11. Install the corresponding runtime to reproduce behavior specific to .NET 8 or .NET 10.
 
 With the .NET 8 Native AOT toolchain installed, the tested macOS arm64 publish command is:
 

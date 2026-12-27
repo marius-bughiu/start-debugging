@@ -13,7 +13,7 @@ Use `process.WaitForExit()` to block the current thread until a started process 
 
 ## Run the complete example
 
-[Download the runnable process-wait project](/examples/process-wait.zip). Unzip it and run the following commands from its folder with the .NET 10 SDK. The .NET 8 command also needs the .NET 8 runtime:
+[Download the runnable process-wait project](/examples/process-wait.zip). Extract the ZIP and run both commands from the project folder with the .NET 10 or 11 SDK. Each build uses its target runtime when available, otherwise the next higher installed major version. To test .NET 8 behavior specifically, install the .NET 8 runtime.
 
 ```sh
 dotnet run -c Release -f net10.0

@@ -1,9 +1,14 @@
 # Windows desktop screenshot
 
-Requires Windows and the .NET 8 SDK with Windows Desktop support. From this folder:
+Use Windows with the .NET 8, 10 or 11 SDK and Windows Desktop Runtime. The `net8.0-windows` build can use the next higher installed major runtime if .NET 8 is missing. The first command checks PNG handling with a synthetic image. Run it on its own to avoid capturing your screen.
 
 ```powershell
 dotnet run -c Release -- --self-test
+```
+
+Only run one of these commands when you want to save a screenshot of the current desktop.
+
+```powershell
 dotnet run -c Release
 dotnet run -c Release -- C:\Screenshots
 ```
