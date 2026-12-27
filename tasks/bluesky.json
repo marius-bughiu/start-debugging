@@ -46,9 +46,5 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
-  },
-  {
-    "slug": "2026/12/fix-claude-sonnet-4-5-was-not-found-retired",
-    "text": "claude-sonnet-4-5 now returns 404. Swapping the ID can just turn it into a 400: temperature and forced tool_choice are gone too."
   }
 ]

@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/fix-claude-sonnet-4-5-was-not-found-retired",
-    "text": "Anthropic retired claude-sonnet-4-5 on Nov 30, so both IDs return 404. The replacement is claude-sonnet-5-6, but it rejects temperature, thinking budgets, forced tool_choice and prefill with a 400. Gotcha: the TypeScript SDK neither fails the build nor warns about the retired ID."
   }
 ]
