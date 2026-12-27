@@ -21,19 +21,55 @@ const LOGO_PNG_PATH = path.join(ROOT, "public", "logo-512.png");
 const BRAND = "Start Debugging";
 const WIDTH = 1200;
 const HEIGHT = 630;
+const SIDE_PADDING = 80;
+const TITLE_WIDTH = WIDTH - 2 * SIDE_PADDING;
+// Satori 0.12 copies this map onto a plain object. Without the explicit
+// empty entry it reserves space for "constructor" but skips the letters.
+const GRAPHEME_IMAGES = { constructor: "" };
 
 function el(type, props, children) {
   return { type, props: { ...(props || {}), children: children ?? null } };
 }
 
-function clampTitle(title) {
-  // Satori wraps automatically, but we cap absurdly long titles so the
-  // bottom row still has room.
-  const MAX = 140;
-  return title.length > MAX ? title.slice(0, MAX - 1) + "..." : title;
+async function titleBlock(title, fonts) {
+  const style = {
+    display: "flex",
+    fontFamily: "Inter",
+    fontSize: 58,
+    fontWeight: 700,
+    lineHeight: 1.15,
+    letterSpacing: "-0.02em",
+    maxWidth: `${TITLE_WIDTH}px`,
+  };
+  const block = el("div", { style }, title);
+  const longNames = /\S{36,}/gu;
+  const hasLongName = longNames.test(title);
+  if (!hasLongName && title.length <= 140) return block;
+
+  // Measure only risky titles. Satori's layout box stops at maxWidth even
+  // when a glyph extends beyond it. Use the actual Inter outlines instead.
+  for (;;) {
+    const svg = await satori(block, { width: TITLE_WIDTH, fonts, graphemeImages: GRAPHEME_IMAGES });
+    const image = new Resvg(svg, { font: { loadSystemFonts: false } });
+    const bounds = image.getBBox();
+    // Keep at least 20px clear at the right edge. Applying break-word
+    // unconditionally also changes the wrapping of titles that already fit.
+    if (hasLongName && !style.wordBreak && bounds && SIDE_PADDING + bounds.x + bounds.width > WIDTH - 20) {
+      // Prefer breaks at separators or a camel-case boundary. These zero-width
+      // opportunities live only in the image, never in the post or metadata.
+      block.props.children = title.replace(longNames, (name) =>
+        name.replace(/[._]|[a-z](?=[A-Z])/g, "$&\u200B"),
+      );
+      style.wordBreak = "break-word";
+      continue;
+    }
+    // Leave space between the brand and footer without dropping the ending.
+    if (image.height <= 360 || style.fontSize <= 30) return block;
+    style.fontSize -= 4;
+  }
 }
 
-function ogTemplate({ title, tags, date, brand }) {
+async function ogTemplate(fonts, { title, tags, date, brand }) {
   const tagLine = (tags || []).slice(0, 4).join("  ·  ");
 
   return el(
@@ -45,7 +81,7 @@ function ogTemplate({ title, tags, date, brand }) {
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
-        padding: "72px 80px",
+        padding: `72px ${SIDE_PADDING}px`,
         background:
           "linear-gradient(135deg, #0b1020 0%, #0b1020 55%, #122049 100%)",
         color: "rgba(255, 255, 255, 0.95)",
@@ -68,21 +104,7 @@ function ogTemplate({ title, tags, date, brand }) {
         },
         brand,
       ),
-      // Title
-      el(
-        "div",
-        {
-          style: {
-            display: "flex",
-            fontSize: "58px",
-            fontWeight: 700,
-            lineHeight: 1.15,
-            letterSpacing: "-0.02em",
-            maxWidth: "1040px",
-          },
-        },
-        clampTitle(title),
-      ),
+      await titleBlock(title, fonts),
       // Footer row: tags + date
       el(
         "div",
@@ -141,6 +163,7 @@ async function renderPng(fonts, tmpl) {
     width: WIDTH,
     height: HEIGHT,
     fonts,
+    graphemeImages: GRAPHEME_IMAGES,
   });
   const png = new Resvg(svg, {
     fitTo: { mode: "width", value: WIDTH },
@@ -198,7 +221,7 @@ async function main() {
   if (!defaultStat || defaultStat.mtimeMs < generatorMtime) {
     const png = await renderPng(
       fonts,
-      ogTemplate({
+      await ogTemplate(fonts, {
         title: "Programming notes on .NET, C#, EF Core, MAUI, Blazor and Flutter.",
         tags: [".NET", "C#", "Flutter"],
         date: "startdebugging.net",
@@ -238,7 +261,7 @@ async function main() {
     try {
       const png = await renderPng(
         fonts,
-        ogTemplate({ title, tags, date, brand: BRAND }),
+        await ogTemplate(fonts, { title, tags, date, brand: BRAND }),
       );
       await fs.mkdir(outDir, { recursive: true });
       await fs.writeFile(outFile, png);
