@@ -16,9 +16,9 @@ Streamlabs Polls in Verbindung mit Dota 2
 
 Mit den Zuschauern zu interagieren und sie zu binden ist genauso wichtig wie die Inhalte, die Sie erstellen, und es ist wichtig, Ihrem Publikum eine Stimme zu geben. Aber wie geht das auf einfache Weise? Die Antwort ist simpel: über Polls.
 
-In diesem Artikel werfen wir einen Blick auf die Polls-App aus dem App-Store von Streamlabs, die nur für Streamlabs-Prime-Abonnenten verfügbar ist.
+Polls ist in Streamlabs Ultra enthalten. Marius Bughiu, der Betreiber von Start Debugging, veröffentlicht auch Software mit einem Copyright-Vermerk von Outworld Apps, dem Entwickler von Polls. Streamlabs kann Entwickler für App-Installationen vergüten.
 
-[Polls für Streamlabs](https://platform.streamlabs.com/app-store/app/946543beb8) ermöglicht es Ihnen, Umfragen in Echtzeit in Ihrem Stream einzublenden, und erlaubt Ihren Zuschauern, durch Eingabe ihrer Antwort im Chat abzustimmen.
+[Polls für Streamlabs](https://streamlabs.com/library/app-store/app/5569) ermöglicht es Ihnen, Umfragen in Echtzeit in Ihrem Stream einzublenden, und erlaubt Ihren Zuschauern, durch Eingabe ihrer Antwort im Chat abzustimmen.
 
 Funktionen:
 
@@ -30,7 +30,7 @@ Funktionen:
 
 ## Schritt 1: Die Polls-App holen
 
-Wenn Sie bereits Prime-Abonnent sind, gehen Sie einfach in den [App-Store](https://platform.streamlabs.com/app-store/app/946543beb8) und klicken Sie oben rechts auf die Schaltfläche Install. Die App erscheint dann automatisch in Ihrer linken Seitenleiste in Streamlabs. Falls Sie noch kein Abonnent sind, erhalten Sie die Möglichkeit, Prime zu abonnieren.
+Öffnen Sie in Streamlabs Desktop den App Store und suchen Sie dort nach [Polls](https://streamlabs.com/library/app-store/app/5569) von Outworld Apps. Installieren Sie die App und öffnen Sie sie anschließend über das Navigationsmenü.
 
 ## Schritt 2: Eine neue Umfrage erstellen
 

@@ -16,9 +16,9 @@ Dota 2 と組み合わせて使われている Streamlabs Polls
 
 視聴者と交流し、彼らを巻き込むことは、配信するコンテンツと同じくらい重要であり、視聴者に発言の場を与えることも大切です。では、それを簡単に実現するにはどうすればよいでしょうか。答えはシンプルで、Polls を使うことです。
 
-この記事では、Streamlabs Prime 加入者のみが利用できる、Streamlabs の app store にある Polls アプリを見ていきます。
+Polls は Streamlabs Ultra に含まれています。Start Debugging の運営者 Marius Bughiu は、Polls の開発元である Outworld Apps の著作権表記があるアプリも公開しています。Streamlabs はアプリのインストールに対して開発者に報酬を支払うことがあります。
 
-[Polls for Streamlabs](https://platform.streamlabs.com/app-store/app/946543beb8) を使うと、配信上にリアルタイムでアンケートを表示でき、視聴者はチャットに回答を入力して投票できます。
+[Polls for Streamlabs](https://streamlabs.com/library/app-store/app/5569) を使うと、配信上にリアルタイムでアンケートを表示でき、視聴者はチャットに回答を入力して投票できます。
 
 特徴は次のとおりです。
 
@@ -30,7 +30,7 @@ Dota 2 と組み合わせて使われている Streamlabs Polls
 
 ## Step 1: Polls アプリを入手する
 
-すでに Prime 加入者であれば、[app store](https://platform.streamlabs.com/app-store/app/946543beb8) にアクセスし、ページ右上の Install ボタンをクリックします。アプリは Streamlabs の左サイドバーに自動的に表示されます。まだ加入していない場合は、Prime に加入するオプションが表示されます。
+Streamlabs Desktop の App Store を開き、Outworld Apps の [Polls](https://streamlabs.com/library/app-store/app/5569) を探します。インストールしたら、ナビゲーションメニューから Polls を開きます。
 
 ## Step 2: 新しいアンケートを作成する
 
