@@ -1,25 +1,26 @@
 ---
 title: "Solução: The antiforgery token could not be decrypted no ASP.NET Core"
-description: "O erro significa que o Data Protection perdeu a chave que assinou o token. Persista as chaves em um armazenamento compartilhado e durável e chame SetApplicationName para que cada instância leia o mesmo conjunto de chaves."
+description: "Se o ASP.NET Core rejeitar um token antiforgery, verifique o conjunto de chaves do Data Protection e o nome da aplicação. Mantenha a validação do formulário ativa."
 pubDate: 2026-06-12
 template: error-page
 tags:
   - "errors"
   - "aspnetcore"
   - "dotnet"
+  - "dotnet-11"
 lang: "pt-br"
 translationOf: "2026/06/fix-the-antiforgery-token-could-not-be-decrypted-in-aspnetcore"
 translatedBy: "claude"
 translationDate: 2026-06-12
 ---
 
-The antiforgery token could not be decrypted porque a chave do Data Protection que o assinou não está mais no conjunto de chaves que sua aplicação está lendo. Por padrão, o ASP.NET Core grava essas chaves em uma pasta por máquina e por usuário que não sobrevive ao reinício de um contêiner e não é compartilhada entre instâncias. Persista as chaves em um armazenamento durável que toda instância possa ler (compartilhamento de arquivos, banco de dados, Azure Blob, Redis) e fixe `SetApplicationName` com o mesmo valor em todos os lugares. Essa é a solução completa. O resto deste artigo explica por que isso acontece e o código exato para cada armazenamento.
+O ASP.NET Core informa `The antiforgery token could not be decrypted` quando o Data Protection não consegue ler o token. Se o erro aparecer após um deploy, verifique se a instância que recebe o POST ainda consegue usar a chave e o nome da aplicação usados para proteger o token.
 
-Isto se aplica ao ASP.NET Core 11 (`.NET 11`), mas o mesmo stack do Data Protection e a mesma solução remontam ao ASP.NET Core 2.x.
+O exemplo se aplica ao ASP.NET Core 10 e 11.
 
 ## O erro em contexto
 
-Você verá um destes, geralmente em um POST logo após um deploy, um escalonamento horizontal ou o reinício de um contêiner:
+Após um deploy, um escalonamento horizontal ou a substituição de um contêiner, um POST pode gerar uma exceção como esta no log do servidor.
 
 ```
 Microsoft.AspNetCore.Antiforgery.AntiforgeryValidationException: The antiforgery token could not be decrypted.
@@ -28,53 +29,82 @@ Microsoft.AspNetCore.Antiforgery.AntiforgeryValidationException: The antiforgery
    at Microsoft.AspNetCore.Antiforgery.DefaultAntiforgeryTokenSerializer.Deserialize(String serializedToken)
 ```
 
-A exceção interna é a pista. `The key {guid} was not found in the key ring` significa que o token referencia uma chave que esta instância nunca viu. Uma mensagem interna diferente, `The payload was invalid`, aponta para uma chave que existe mas não consegue descriptografar este token específico, o que geralmente significa que duas aplicações compartilham um conjunto de chaves sem um nome de aplicação correspondente (mais sobre isso abaixo).
-
-No Blazor e no Razor Pages a mesma causa raiz se manifesta como um HTTP 400 com `Bad Request - antiforgery token validation failed`, e no MVC como um loop de redirecionamento no login porque o cookie de antiforgery nunca pode ser validado.
+`The key {guid} was not found in the key ring` significa que a chave está indisponível para esta instância. `The payload was invalid` pode indicar um nome de aplicação diferente ou dados corrompidos. Não inclua essas mensagens na resposta.
 
 ## Por que isso acontece
 
-Os tokens de antiforgery são criptografados e assinados pelo ASP.NET Core Data Protection. A validação só funciona se a instância que lê o token ainda mantiver a chave que o gravou. Há quatro formas de perder essa chave:
+O Data Protection criptografa os tokens antiforgery e verifica sua integridade. Algumas mudanças podem impedir a leitura de um token anterior.
 
-- **As chaves são efêmeras.** Sem configuração explícita, o Data Protection persiste as chaves em `%LOCALAPPDATA%\ASP.NET\DataProtection-Keys` (Windows) ou `$HOME/.aspnet/DataProtection-Keys` (Linux). Em um contêiner esse caminho vive dentro da camada de escrita e é apagado a cada reinício, então cada novo contêiner gera um conjunto de chaves novo e rejeita todos os tokens emitidos pelo anterior.
-- **Você escalou horizontalmente.** Duas ou mais instâncias atrás de um balanceador de carga geram cada uma seu próprio conjunto de chaves. Um token emitido pela instância A chega na instância B, cujo conjunto não contém a chave de A. Esta é a causa mais comum em produção.
-- **A identidade mudou.** Ao rodar sob o IIS, a reciclagem do pool de aplicações ou uma mudança de identidade move a pasta de chaves, porque o caminho padrão é vinculado ao usuário. Os slots de deploy do Azure App Service têm o mesmo efeito: o slot de staging e o de produção não compartilham chaves a menos que você os instrua.
-- **Duas aplicações, um conjunto, sem nome de aplicação.** Quando várias aplicações apontam para o mesmo armazenamento mas não definem um `SetApplicationName` correspondente, seus tokens colidem. O Data Protection isola por discriminador de aplicação, então uma incompatibilidade produz `The payload was invalid`.
+- **O armazenamento mudou.** Os padrões dependem do ambiente de hospedagem. Chaves persistidas podem sobreviver a uma reinicialização. As chaves em memória se perdem quando o processo termina e as da camada de gravação do contêiner podem se perder quando ele é substituído.
+- **Você escalou horizontalmente.** Um token emitido pela instância A chega à instância B, cujo conjunto não contém a chave de A.
+- **A identidade mudou.** Uma nova conta de serviço pode não ter acesso ao armazenamento ou ao certificado que protege as chaves.
+- **O nome da aplicação mudou.** Por padrão, o caminho da raiz de conteúdo pode determinar o identificador da aplicação. Mover a aplicação pode alterar esse valor.
 
-O tempo de vida padrão das chaves é de 90 dias, então a rotação legítima de chaves quase nunca causa isso. Se você está vendo, a chave está faltando, não expirou.
+O [tempo de vida padrão de uma chave](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/implementation/key-management?view=aspnetcore-11.0) é de 90 dias. Esse prazo rege a rotação. O formulário não expira automaticamente após 90 dias. Uma chave expirada ainda pode descriptografar tokens anteriores se continuar disponível, legível e não tiver sido revogada.
 
 ## Reprodução mínima
 
-Esta é a menor aplicação que reproduz o erro através de um reinício. Execute-a, envie o formulário e então reinicie o processo antes de enviá-lo de novo.
+Substitua o `Program.cs` em um projeto criado com `dotnet new web`. Esta demonstração local mantém as chaves em memória de propósito para testar uma reinicialização. Use apenas dados fictícios.
 
 ```csharp
-// .NET 11, ASP.NET Core 11
-// No Data Protection configuration: keys are ephemeral.
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.DataProtection;
+
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddAntiforgery();
+// Local demo only. A restart invalidates old forms.
+builder.Services.AddDataProtection()
+    .UseEphemeralDataProtectionProvider();
 var app = builder.Build();
 
 app.MapGet("/", (HttpContext ctx, IAntiforgery af) =>
 {
     var tokens = af.GetAndStoreTokens(ctx);
+    var name = HtmlEncoder.Default.Encode(tokens.FormFieldName);
+    var value = HtmlEncoder.Default.Encode(tokens.RequestToken!);
     return Results.Content($"""
         <form action="/submit" method="post">
-          <input name="{tokens.FormFieldName}" type="hidden" value="{tokens.RequestToken}" />
+          <input type="hidden" name="{name}" value="{value}">
+          <label>Message <input name="message" required></label>
           <button type="submit">Submit</button>
         </form>
         """, "text/html");
 });
 
-app.MapPost("/submit", () => "OK").RequireAntiforgery();
+app.MapPost("/submit", async (HttpContext ctx, IAntiforgery af) =>
+{
+    if (!ctx.Request.HasFormContentType)
+        return Results.BadRequest();
+
+    try
+    {
+        await af.ValidateRequestAsync(ctx);
+    }
+    catch (AntiforgeryValidationException)
+    {
+        return Results.BadRequest();
+    }
+
+    var form = await ctx.Request.ReadFormAsync();
+    if (string.IsNullOrWhiteSpace(form["message"]))
+        return Results.BadRequest();
+
+    return Results.Text("OK");
+});
 
 app.Run();
 ```
 
-Carregue `/`, copie o formulário renderizado, reinicie a aplicação e então faça POST do formulário antigo. Como o conjunto de chaves em memória foi regenerado no reinício, o token não descriptografa mais e você recebe `AntiforgeryValidationException`. Em um único processo de longa duração você não verá, que é exatamente por que isso escapa nos testes locais e só aparece em contêineres e farms.
+Execute `dotnet run --no-launch-profile -- --urls http://127.0.0.1:5000` e abra `/`. `GetAndStoreTokens` define o cookie quando necessário. O formulário contém o token de solicitação codificado para HTML. Envie uma mensagem para receber `200 OK`. Sem o campo oculto, o mesmo POST retorna um `400` genérico. O manipulador valida o par de tokens antes de processar a mensagem.
+
+Deixe um formulário novo aberto, reinicie a demonstração no mesmo endereço e envie o formulário. O par anterior falha na validação. Recarregue a página para obter um novo formulário.
 
 ## A solução, em detalhe
 
-Escolha o armazenamento que combina com onde você executa. Em todos os casos a regra é a mesma: um local que todas as instâncias possam ler e gravar, mais um nome de aplicação estável.
+Para o deploy, substitua o registro efêmero da demonstração antes de `builder.Build()` por uma das opções abaixo. Apenas réplicas confiáveis da mesma aplicação no mesmo ambiente devem compartilhar um conjunto persistente de chaves. Chame `SetApplicationName` explicitamente com o mesmo nome estável em cada réplica.
+
+Restrinja o acesso de leitura e gravação à aplicação. Escolher um armazenamento explícito substitui a política padrão. Configure também a criptografia em repouso de forma explícita. Nestes trechos, `certificate` é um certificado RSA do tipo `X509Certificate2` provisionado de forma segura para a aplicação. Cada réplica precisa de acesso à chave privada dele para ler o conjunto.
 
 ### 1. Compartilhamento de arquivos (UNC ou volume montado): o mais simples para VMs e bare metal
 
@@ -82,6 +112,7 @@ Escolha o armazenamento que combina com onde você executa. Em todos os casos a 
 // .NET 11, ASP.NET Core 11
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(@"\\fileserver\dpkeys\myapp"))
+    .ProtectKeysWithCertificate(certificate)
     .SetApplicationName("MyApp");
 ```
 
@@ -107,10 +138,11 @@ builder.Services.AddDbContext<KeysDbContext>(o =>
 
 builder.Services.AddDataProtection()
     .PersistKeysToDbContext<KeysDbContext>()
+    .ProtectKeysWithCertificate(certificate)
     .SetApplicationName("MyApp");
 ```
 
-Execute uma migração que crie a tabela `DataProtectionKeys` uma vez, e cada instância lerá o mesmo conjunto. Esta é a opção à qual eu recorro com mais frequência porque não precisa de nada que a aplicação já não tenha.
+A aplicação precisa de acesso à tabela `DataProtectionKeys`. O exemplo usa o provedor do SQL Server para EF Core.
 
 ### 3. Azure Blob Storage: a escolha limpa para App Service e Azure Container Apps
 
@@ -118,40 +150,35 @@ Adicione [`Azure.Extensions.AspNetCore.DataProtection.Blobs`](https://www.nuget.
 
 ```csharp
 // .NET 11, ASP.NET Core 11
+var credential = new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned);
 builder.Services.AddDataProtection()
-    .PersistKeysToAzureBlobStorage(
-        new Uri("https://mystorage.blob.core.windows.net/dpkeys/keys.xml"),
-        new DefaultAzureCredential())
+    .PersistKeysToAzureBlobStorage(blobUri, credential)
+    .ProtectKeysWithAzureKeyVault(keyUri, credential)
     .SetApplicationName("MyApp");
 ```
 
-Isto também resolve a variante de slots de deploy: quando staging e produção apontam para o mesmo blob, trocar slots não invalida mais as sessões ativas. Para defesa em profundidade, envolva-o com `ProtectKeysWithAzureKeyVault` (pacote [`Azure.Extensions.AspNetCore.DataProtection.Keys`](https://www.nuget.org/packages/Azure.Extensions.AspNetCore.DataProtection.Keys)) para que o próprio conjunto de chaves fique criptografado em repouso.
+Adicione [`Azure.Extensions.AspNetCore.DataProtection.Keys`](https://www.nuget.org/packages/Azure.Extensions.AspNetCore.DataProtection.Keys) e `Azure.Identity`. Informe o URI do blob (`blobUri`) e o URI da chave do Key Vault sem versão (`keyUri`). Mantenha as versões necessárias para ler as chaves existentes.
 
-### 4. Redis: a menor latência para farms grandes
+### 4. Redis com persistência
 
-Adicione `Microsoft.AspNetCore.DataProtection.StackExchangeRedis` e reutilize o multiplexador que você já usa para cache:
+Use `Microsoft.AspNetCore.DataProtection.StackExchangeRedis` com armazenamento persistente. Proteja o conjunto de chaves contra remoção por pressão de memória e expiração. Um cache temporário pode perder o conjunto.
 
 ```csharp
 // .NET 11, ASP.NET Core 11
 var redis = ConnectionMultiplexer.Connect(builder.Configuration.GetConnectionString("Redis")!);
 builder.Services.AddDataProtection()
     .PersistKeysToStackExchangeRedis(redis, "DataProtection-Keys")
+    .ProtectKeysWithCertificate(certificate)
     .SetApplicationName("MyApp");
 ```
 
-Seja qual for o armazenamento que você escolher, `SetApplicationName` não é opcional em um cenário de múltiplas aplicações ou slots. Ele define o discriminador de aplicação que o Data Protection mistura na derivação da chave, e o valor deve ser idêntico byte a byte em cada instância e slot que devem confiar nos tokens uns dos outros.
-
 ## Detalhes e variantes
 
-**`The payload was invalid` em vez de `key not found`.** A chave existe mas o discriminador de aplicação difere. Duas aplicações compartilham um armazenamento, e uma está sem `SetApplicationName` ou tem um valor diferente. Defina o mesmo nome em ambas. Isto também é por que copiar uma aplicação publicada para um novo caminho de raiz de conteúdo pode quebrar os tokens: o ASP.NET Core recorre a derivar o nome da aplicação do caminho de raiz de conteúdo quando você não define um explicitamente, então o próprio caminho se torna o discriminador.
+**Slots de implantação.** Mantenha separados os nomes de aplicação, as chaves e as credenciais de produção e de homologação (staging). Nunca compartilhe segredos entre domínios de confiança. Nomes de aplicação diferentes, por si só, não protegem um armazenamento compartilhado.
 
-**Chaves criptografadas em repouso que outras instâncias não conseguem ler.** No Windows, o Data Protection criptografa o conjunto de chaves com DPAPI vinculado ao usuário ou à máquina atual por padrão. Uma chave gravada sob uma identidade é ilegível sob outra, o que produz o mesmo sintoma mesmo que as chaves estejam fisicamente presentes. Quando você compartilha chaves entre máquinas, ou desative a criptografia por máquina, ou use um protetor explícito e portátil como `ProtectKeysWithCertificate`.
+**Após o deploy.** Preserve o armazenamento, o acesso ao mecanismo de proteção original e o nome da aplicação que estava em uso. Um conjunto novo com o mesmo nome não consegue descriptografar tokens antigos.
 
-**Funciona localmente, falha no contêiner.** Esperado. Um único processo na sua máquina de desenvolvimento mantém seu conjunto efêmero em memória pela sessão inteira, então o token sempre descriptografa. O bug só aparece quando uma segunda instância ou um reinício entra em cena. Reproduza-o rodando duas instâncias localmente em portas diferentes sem nada na frente, ou reiniciando entre requisições como na reprodução acima.
-
-**Não "resolva" desabilitando antiforgery.** Remover `[ValidateAntiForgeryToken]` ou `.RequireAntiforgery()` faz o erro desaparecer e reabre um buraco de CSRF. O token está fazendo seu trabalho. Persista as chaves em vez disso.
-
-**`DisableAutomaticKeyGeneration` em réplicas somente leitura.** Se você executa um worker que deve consumir chaves mas nunca cunhá-las, chame `DisableAutomaticKeyGeneration()` para que ele não crie uma chave concorrente no conjunto compartilhado. Deixe-o desativado na instância que é dona da rotação.
+**Mantenha a validação antiforgery ativa.** Rejeite envios inválidos com um `400` genérico e peça ao usuário que recarregue o formulário. Nunca retorne detalhes da exceção nem registre tokens em logs.
 
 ## Leitura relacionada
 
@@ -159,10 +186,10 @@ Seja qual for o armazenamento que você escolher, `SetApplicationName` não é o
 - [Como implementar refresh tokens no ASP.NET Core Identity](/pt-br/2026/04/how-to-implement-refresh-tokens-in-aspnetcore-identity/) se apoia no Data Protection para o mesmo pipeline de criptografia.
 - [Formulários Blazor com SSR estático ganham validação do lado do cliente no .NET 11 Preview 5](/pt-br/2026/06/blazor-static-ssr-client-side-validation-dotnet-11-preview-5/) é onde os tokens de antiforgery aparecem em formulários Blazor renderizados estaticamente.
 - [Como persistir estado através do limite de renderização estático-para-interativo do Blazor no .NET 11](/pt-br/2026/06/how-to-persist-state-across-the-blazor-static-to-interactive-render-boundary-in-dotnet-11/) trata da classe relacionada de bugs de "estado perdido através de um limite".
-- [Como adicionar um filtro de exceções global no ASP.NET Core 11](/pt-br/2026/04/how-to-add-a-global-exception-filter-in-aspnetcore-11/) ajuda você a expor esta exceção de forma limpa em vez de como um 400 pelado.
 
 ## Fontes
 
+- [Proteção antiforgery no ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/security/anti-request-forgery?view=aspnetcore-11.0)
 - [Configure ASP.NET Core Data Protection](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/configuration/overview?view=aspnetcore-11.0) - as APIs exatas `PersistKeysTo*`, `ProtectKeysWith*` e `SetApplicationName` e os nomes de pacotes.
 - [Key storage providers in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/implementation/key-storage-providers?view=aspnetcore-11.0) - provedores de sistema de arquivos, Azure Blob, Redis e EF Core.
 - [Data Protection key management and lifetime](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/configuration/default-settings?view=aspnetcore-11.0) - tempo de vida padrão de 90 dias e locais de armazenamento padrão.
