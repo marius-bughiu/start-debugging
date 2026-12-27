@@ -2,7 +2,7 @@
 title: "Cómo arreglar: MissingPluginException: No implementation found for method getAll"
 description: "Distingue un fallo del binding de Flutter, una llamada a getAll sin controlador y un almacén vacío de shared_preferences sin sobrescribir tus ajustes."
 pubDate: 2023-10-30
-updatedDate: 2023-11-01
+updatedDate: 2026-12-27
 tags:
   - "flutter"
 lang: "es"

@@ -2,7 +2,7 @@
 title: "Как исправить: MissingPluginException: No implementation found for method getAll"
 description: "Как отличить ошибку инициализации Flutter от отсутствия обработчика getAll и пустого хранилища shared_preferences, не перезаписывая настройки."
 pubDate: 2023-10-30
-updatedDate: 2023-11-01
+updatedDate: 2026-12-27
 tags:
   - "flutter"
 lang: "ru"

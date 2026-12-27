@@ -2,7 +2,7 @@
 title: "修正方法: MissingPluginException: No implementation found for method getAll"
 description: "Flutter のバインディングの初期化漏れ、getAll のハンドラが見つからない場合、shared_preferences のストアが空の場合を、保存済みの設定を上書きせずに見分けます。"
 pubDate: 2023-10-30
-updatedDate: 2023-11-01
+updatedDate: 2026-12-27
 tags:
   - "flutter"
 lang: "ja"

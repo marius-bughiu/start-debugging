@@ -2,7 +2,7 @@
 title: "How to fix: MissingPluginException – No implementation found for method getAll"
 description: "In Flutter, distinguish a missing getAll handler from a binding error or an empty shared_preferences store without overwriting saved settings."
 pubDate: 2023-10-30
-updatedDate: 2023-11-01
+updatedDate: 2026-12-27
 tags:
   - "flutter"
 ---
