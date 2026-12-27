@@ -52,7 +52,7 @@ function makeAdNode(label) {
       {
         type: "element",
         tagName: "span",
-        properties: { className: ["adslot-label", "muted"] },
+        properties: { className: ["adslot-label", "muted"], "data-pagefind-ignore": "" },
         children: [{ type: "text", value: label }],
       },
       {

@@ -12,15 +12,15 @@ const titles = new Map((await getPublishedBlogPosts()).map((post) => [post.slug,
   description="Download runnable source projects for C# process waits, System.Text.Json, UnsafeAccessor, reflection benchmarks, Windows screenshots, and React Native layouts."
   canonicalUrl={Astro.url.href}
 >
-  <section class="panel card stack prose">
+  <section class="panel card stack prose" data-pagefind-body>
     <h1 class="h1">Article examples</h1>
     <p>Each download includes the source, pinned dependencies where needed, and run instructions. Platform and verification limits are described in the accompanying README.</p>
     {examples.map((example) => (
-      <section class="stack example-download" id={example.slug}>
-        <h2 class="h2">{example.title}</h2>
+      <section class="stack example-download">
+        <h2 class="h2" id={example.slug}>{example.title}</h2>
         <p>{example.summary}</p>
         <p class="muted">{example.requirements}</p>
-        <div class="row">
+        <div class="row" data-pagefind-ignore>
           <a class="pill" href={`/examples/${example.slug}.zip`} download>Download source ZIP</a>
           <a href={`https://github.com/marius-bughiu/start-debugging/tree/main/examples/${example.slug}`}>View source on GitHub</a>
         </div>
@@ -33,6 +33,7 @@ const titles = new Map((await getPublishedBlogPosts()).map((post) => [post.slug,
 </BaseLayout>
 
 <style>
-  .example-download { border-top: 1px solid var(--border); padding-top: 24px; scroll-margin-top: 24px; }
+  .example-download { border-top: 1px solid var(--border); padding-top: 24px; }
+  .example-download h2 { scroll-margin-top: 24px; }
   .example-download p { margin: 0; }
 </style>

@@ -4,6 +4,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
+import * as pagefind from "pagefind";
 
 // Build a post with all five translations and a newer English post. Tests never
 // submit a form or load external resources.
@@ -38,6 +39,52 @@ before(async () => {
 
 const read = (file) => readFileSync(path.join(tmp, "dist", file), "utf8");
 const page = (url) => new JSDOM(read(url + "index.html"), { url: origin + url }).window.document;
+
+test("site search includes guides and downloadable examples alongside posts", async () => {
+  // A body marker anywhere limits the whole index, so test these pages together.
+  const { index, errors } = await pagefind.createIndex();
+  assert.deepEqual(errors, []);
+  try {
+    const urls = ["/examples/"];
+    for (const lang of Object.keys(locales)) {
+      const prefix = prefixFor(lang);
+      urls.push(prefix, prefix + article + "/", prefix + "pillars/dotnet-11-tracker/");
+    }
+    for (const url of urls) {
+      const result = await index.addHTMLFile({ url, content: read(url + "index.html") });
+      assert.deepEqual(result.errors, [], url);
+    }
+    const { files } = await index.getFiles();
+    const entry = files.find(file => file.path === "pagefind-entry.json");
+    const { languages } = JSON.parse(new TextDecoder().decode(entry.content));
+    for (const lang of Object.keys(locales)) {
+      // One article and one guide per locale, plus the English examples page.
+      assert.equal(languages[lang].page_count, lang === "en" ? 3 : 2, lang);
+    }
+  } finally {
+    await pagefind.close();
+  }
+});
+
+test("search skips repeated controls and generated lists while keeping named sections", () => {
+  for (const lang of Object.keys(locales)) {
+    const prefix = prefixFor(lang);
+    const post = page(prefix + article + "/");
+    for (const selector of [".share-row", ".post-edit-link", ".adslot-label"]) {
+      const controls = post.querySelectorAll(selector);
+      assert.ok(controls.length, selector);
+      for (const control of controls) assert.ok(control.closest("[data-pagefind-ignore]"), selector);
+    }
+    const guide = page(prefix + "pillars/dotnet-11-tracker/");
+    assert.ok(guide.querySelector("[data-pagefind-body] .prose"));
+    assert.ok(guide.querySelector(".pillar-index[data-pagefind-ignore]"));
+  }
+  const examples = page("/examples/");
+  assert.ok(examples.querySelector("[data-pagefind-body] h2#process-wait"));
+  for (const download of examples.querySelectorAll("a[download]")) {
+    assert.ok(download.closest("[data-pagefind-ignore]"));
+  }
+});
 
 test("newsletter intent counts one rapid attempt and permits corrections and retries", () => {
   const route = "/" + article + "/";

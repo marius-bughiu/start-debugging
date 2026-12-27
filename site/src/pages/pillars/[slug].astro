@@ -61,7 +61,7 @@ const groupKeys = Array.from(groups.keys()).sort((a, b) =>
 >
   <ArticleBreadcrumbs title={pillar.data.title} />
 
-  <article class="stack">
+  <article class="stack" data-pagefind-body>
     <h1 class="h1">{pillar.data.title}</h1>
     {pillar.data.tagline ? (
       <p class="muted" style="font-size: 18px;">{pillar.data.tagline}</p>
@@ -75,7 +75,7 @@ const groupKeys = Array.from(groups.keys()).sort((a, b) =>
       <Content />
     </section>
 
-    <section class="stack pillar-index" style="margin-top: 24px;">
+    <section class="stack pillar-index" style="margin-top: 24px;" data-pagefind-ignore>
       <h2 class="h2">Index ({posts.length} post{posts.length !== 1 ? "s" : ""})</h2>
       {groupKeys.map((key) => {
         const items = groups.get(key)!;
