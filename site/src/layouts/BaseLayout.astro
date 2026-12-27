@@ -187,8 +187,8 @@ if (type === "article" && body && template && lang === "en") {
   }
 }
 
-// RSS feed URL for the active language.
-const rssUrl = lang === "en" ? `${siteUrl}/rss.xml` : `${siteUrl}/${lang}/rss.xml`;
+// New posts appear in English. Keep the other feeds discoverable as secondary choices.
+const rssUrl = `${baseUrl}rss.xml`;
 const localeBase = lang === "en" ? baseUrl : `${baseUrl}${lang}/`;
 const navigation = [
   { path: 'start-here/', key: 'nav.startHere' },
@@ -209,19 +209,19 @@ const navigation = [
     {description ? <meta name="description" content={description} /> : null}
     <link rel="icon" type="image/jpeg" href={`${baseUrl}brand-logo.ico`} />
     <link rel="canonical" href={canonical} />
-    <link rel="alternate" type="application/rss+xml" title={siteName} href={rssUrl} />
+    <link rel="alternate" type="application/rss+xml" title={`${siteName} (${t("nav.rss", lang)})`} href={new URL(rssUrl, siteUrl).href} />
     {/* Cross-locale RSS alternates for feed-reader discovery. We deliberately
         omit `hreflang` here: Google groups any rel=alternate[hreflang] into the
         page's language cluster regardless of `type`, which made the per-locale
         rss.xml URLs collide with the HTML translations in GSC ("More than one
         page is linked for the same language"). The localized `title` is enough
         for feed readers to label them. */}
-    {LOCALES.filter((l) => l !== lang).map((l) => (
+    {LOCALES.filter((l) => l !== "en").map((l) => (
       <link
         rel="alternate"
         type="application/rss+xml"
         title={`${siteName} (${LOCALE_HREFLANG[l]})`}
-        href={l === "en" ? `${siteUrl}/rss.xml` : `${siteUrl}/${l}/rss.xml`}
+        href={`${siteUrl}/${l}/rss.xml`}
       />
     ))}
 
@@ -464,7 +464,7 @@ const navigation = [
           </div>
           {showLangSwitcher ? (
             <details class="header-lang">
-              <summary class="pill header-lang-trigger" aria-label={`Language: ${LOCALE_NATIVE_NAME[lang]}`}>
+              <summary class="pill header-lang-trigger" aria-label={`${t("nav.language", lang)}: ${LOCALE_NATIVE_NAME[lang]}`}>
                 <span aria-hidden="true">&#x1F310;</span>
                 <span class="header-lang-code">{LOCALE_SHORT_CODE[lang]}</span>
                 <span class="header-lang-caret" aria-hidden="true">&#x25BE;</span>
@@ -611,7 +611,7 @@ const navigation = [
           {t("subscribe.footer.heading", lang)}
         </h2>
         <p class="muted footer-newsletter-copy">
-          {t("subscribe.footer.blurb", lang)}
+          {t("subscribe.status", lang)} {t("subscribe.reassurance", lang)}
         </p>
         <form
           class="footer-newsletter-form row"
@@ -620,21 +620,21 @@ const navigation = [
           target="popupwindow"
           onsubmit="window.open('https://buttondown.com/startdebugging', 'popupwindow');"
         >
-          <label class="sr-only" for="footer-newsletter-email">Email address</label>
+          <label class="sr-only" for="footer-newsletter-email">{t("subscribe.email", lang)}</label>
           <input
             id="footer-newsletter-email"
             class="footer-newsletter-input"
             type="email"
             name="email"
-            placeholder={t("subscribe.footer.placeholder", lang)}
+            placeholder={t("subscribe.placeholder", lang)}
             required
             autocomplete="email"
           />
           <input type="hidden" name="tag" value="footer" />
-          <button class="pill footer-newsletter-submit" type="submit">{t("subscribe.footer.submit", lang)}</button>
+          <button class="pill footer-newsletter-submit" type="submit">{t("subscribe.submit", lang)}</button>
         </form>
         <p class="muted footer-newsletter-alt">
-          {t("subscribe.footer.altRss", lang)} <a href={rssUrl}>{t("subscribe.footer.altRssLink", lang)}</a> {t("subscribe.footer.altRssAfter", lang)}
+          <a href={rssUrl}>{t("subscribe.rss", lang)}</a>
         </p>
       </section>
 

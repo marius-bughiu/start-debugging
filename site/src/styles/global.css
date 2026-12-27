@@ -1027,7 +1027,7 @@ footer {
   font-size: 20px;
 }
 
-.inline-subscribe-copy {
+.inline-subscribe .inline-subscribe-copy {
   margin: 0;
 }
 
@@ -1105,17 +1105,14 @@ footer {
   font-size: 13px;
 }
 
+.subscribe-why p {
+  margin: 0;
+}
+
 .subscribe-why {
   margin-top: 24px;
   display: grid;
   gap: 12px;
-}
-
-.subscribe-bullets {
-  margin: 0;
-  padding-left: 20px;
-  display: grid;
-  gap: 10px;
 }
 
 /* Manual AdSense placements: top-of-post and in-article. The reserved

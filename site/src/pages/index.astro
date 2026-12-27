@@ -1,4 +1,5 @@
 ---
+import { t } from "../i18n";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { buildLocaleUrlMap, getPublishedBlogPosts } from "../lib/blog";
 import type { BlogPost } from "../lib/blog";
@@ -32,19 +33,19 @@ for (const slug of featuredSlugs) {
   }
 }
 
-const tagline =
-  "Daily notes on .NET, C#, EF Core, MAUI, Blazor, and Flutter - for developers who ship.";
+const tagline = t("site.tagline");
 ---
 
 <BaseLayout
   title="Start Debugging"
-  description={tagline}
+  description={`${tagline} ${t("subscribe.rss")}`}
   canonicalUrl={Astro.url.href}
   type="website"
   translations={translations}
 >
   <section class="stack home-hero">
     <h1 class="home-tagline">{tagline}</h1>
+    <a href={`${baseUrl}rss.xml`}>{t("subscribe.rss")}</a>
     <div class="row">
       <a class="pill home-cta" href={`${baseUrl}start-here/`}>Start here &rsaquo;</a>
       <a class="pill" href={`${baseUrl}tags/`}>Tags</a>

@@ -39,7 +39,7 @@ const translations = buildLocaleUrlMap(siteOrigin, (l) =>
 
 <BaseLayout
   title="Start Debugging"
-  description={t("site.tagline", lang)}
+  description={`${t("site.tagline", lang)} ${t("subscribe.rss", lang)}`}
   canonicalUrl={Astro.url.href}
   type="website"
   lang={lang}
@@ -47,6 +47,7 @@ const translations = buildLocaleUrlMap(siteOrigin, (l) =>
 >
   <section class="stack home-hero">
     <h1 class="home-tagline">{t("site.tagline", lang)}</h1>
+    <a href={`${baseUrl}rss.xml`}>{t("subscribe.rss", lang)}</a>
     <div class="row">
       <a class="pill home-cta" href={`${langPrefix}pillars/`}>{t("nav.pillars", lang)} &rsaquo;</a>
     </div>

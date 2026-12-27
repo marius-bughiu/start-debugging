@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { JSDOM } from "jsdom";
+
+// Build a post with all five translations and a newer English post. No browser
+// scripts run and no form is submitted, even when the real templates are used.
+const site = fileURLToPath(new URL("../", import.meta.url));
+const article = "2026/10/yield-return-iterator-vs-returning-a-list-in-csharp";
+const recent = "2026/12/why-xmlwriter-changes-n-to-r-n-in-csharp";
+const origin = "https://startdebugging.net";
+const locales = {
+  en: [/English/, /haven’t sent|hasn’t started/i, /five posts.*short summary/i],
+  es: [/inglés/, /aún no/i, /cinco artículos.*breve resumen/i],
+  "pt-br": [/inglês/, /ainda não/i, /cinco artigos.*breve resumo/i],
+  de: [/Englisch/, /noch nicht/, /fünf Beiträge.*kurzen Zusammenfassung/i],
+  ru: [/английск/, /ещё не/, /пять статей.*краткое описание/i],
+  ja: [/英語/, /まだ.*ません/, /5\s*本.*短い要約/],
+};
+
+const prefixFor = lang => lang === "en" ? "/" : "/" + lang + "/";
+const rssUrls = Object.keys(locales).map(lang => origin + prefixFor(lang) + "rss.xml");
+
+const tmp = mkdtempSync(path.join(site, "node_modules/signup-test-"));
+after(() => rmSync(tmp, { recursive: true, force: true }));
+before(async () => {
+  process.env.BUILD_ONLY = JSON.stringify({ blog: [article + ".md", "*/" + article + ".md", recent + ".md"] });
+  process.env.VITE_CACHE_DIR = path.join(tmp, "vite");
+  process.env.ASTRO_TELEMETRY_DISABLED = "1";
+  const { build } = await import("astro");
+  await build({
+    root: site, outDir: path.join(tmp, "dist"), cacheDir: path.join(tmp, "cache"),
+    publicDir: path.join(tmp, "empty"), logLevel: "error",
+  });
+});
+
+const read = (file) => readFileSync(path.join(tmp, "dist", file), "utf8");
+const page = (url) => new JSDOM(read(url + "index.html"), { url: origin + url }).window.document;
+
+for (const [lang, [english, pending, plan]] of Object.entries(locales)) {
+  const prefix = prefixFor(lang);
+  const copy = JSON.parse(readFileSync(path.join(site, "src/i18n", lang + ".json")));
+
+  test(lang + " signup describes a future digest and preserves opt-ins and privacy", () => {
+    const subscribe = page(prefix + "subscribe/");
+    const post = page(prefix + article + "/");
+    const main = subscribe.querySelector("main");
+    for (const text of [
+      main.textContent,
+      subscribe.querySelector('meta[name="description"]').content,
+      post.querySelector(".footer-newsletter").textContent,
+      post.querySelector(".inline-subscribe")?.textContent,
+    ]) {
+      assert.match(text, pending);
+      assert.match(text, english);
+      assert.ok(text.includes(copy["subscribe.status"]));
+      assert.doesNotMatch(text, /Monday|lunes|segunda-feira|Montag|понедельник|月曜日/i);
+      assert.doesNotMatch(text, /weekly|semanal|wöchentlich|еженедельн|週次|週 1 回/i);
+      assert.doesNotMatch(text, /subscribers first|primero directamente|assinantes primeiro|zuerst direkt|сначала отправляю|まず購読者/i);
+    }
+    assert.match(main.textContent, plan);
+    assert.ok(post.querySelector(`.inline-subscribe a[href="${prefix}subscribe/"]`));
+    assert.ok(subscribe.querySelector(".subscribe-fine-print a[href='https://buttondown.com/refer/startdebugging']"));
+    assert.match(copy["subscribe.privacy.body"], /Buttondown.*UTM/);
+    assert.ok(main.textContent.includes(copy["subscribe.privacy.body"]));
+    assert.equal(main.querySelector('a[href*="x.com"], a[href*="buttondown.com/startdebugging/archive"]'), null);
+    assert.deepEqual([...subscribe.forms].map(f => f.elements.tag.value), ["subscribe-page", "footer"]);
+    assert.deepEqual([...post.forms].map(f => f.elements.tag.value), lang === "en" ? ["post:" + article, "footer"] : ["footer"]);
+    for (const form of [...subscribe.forms, ...post.forms]) {
+      assert.equal(form.action, "https://buttondown.com/api/emails/embed-subscribe/startdebugging");
+      assert.equal(form.method, "post");
+      assert.equal(form.target, "popupwindow");
+      const input = form.querySelector('input[type="email"][name="email"][required]');
+      assert.equal(input.labels[0].textContent, copy["subscribe.email"]);
+      assert.equal(form.querySelector("button").textContent, copy["subscribe.submit"]);
+    }
+  });
+
+  test(lang + " navigation stays local and points readers to fresh English RSS", () => {
+    const home = page(prefix);
+    const description = home.querySelector('meta[name="description"]').content;
+    assert.ok(description.includes(copy["subscribe.rss"]));
+    assert.doesNotMatch(home.querySelector("h1").textContent + description, /daily|diarias|diárias|tägliche|ежедневн|日々|毎日/i);
+    for (const doc of [home, page(prefix + "subscribe/"), page(prefix + article + "/"), page(prefix + "about/")]) {
+      assert.equal(doc.documentElement.lang.toLowerCase(), lang);
+      assert.ok(doc.querySelector(`.footer-nav a[href="${prefix}subscribe/"]`));
+      assert.ok(doc.querySelector(`.primary-nav a[href="${prefix}archive/"]`));
+      const feeds = [...doc.querySelectorAll('link[type="application/rss+xml"]')];
+      assert.deepEqual(feeds.map(link => link.href), rssUrls);
+      assert.match(feeds[0].title, english);
+      assert.ok(feeds.every(link => !link.hasAttribute("hreflang")));
+      for (const area of ["main", ".footer-newsletter", ".footer-nav"]) {
+        const link = doc.querySelector(area + ' a[href$="rss.xml"]');
+        assert.equal(link?.href, origin + "/rss.xml", doc.URL + " " + area);
+        assert.match(link.textContent, english);
+        assert.match(link.textContent, /RSS/);
+      }
+    }
+    const feed = new JSDOM(read(prefix + "rss.xml"), { contentType: "text/xml" }).window.document;
+    assert.equal(feed.querySelector("channel > description").textContent, copy["site.tagline"]);
+    const posts = [...feed.querySelectorAll("item > link")].map(link => link.textContent);
+    const expected = [origin + prefix + article + "/"];
+    if (lang === "en") expected.unshift(origin + "/" + recent + "/");
+    assert.deepEqual(posts, expected);
+  });
+}

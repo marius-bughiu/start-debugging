@@ -1,4 +1,5 @@
 ---
+import ArticleSubscribe from "../../../../components/ArticleSubscribe.astro";
 import BaseLayout from "../../../../layouts/BaseLayout.astro";
 import TableOfContents from "../../../../components/TableOfContents.astro";
 import RelatedArticles from "../../../../components/RelatedArticles.astro";
@@ -124,7 +125,7 @@ const langPrefix = `${baseUrl}${lang}/`;
 
       <Content />
 
-      <AdSlot variant="top" />
+      <AdSlot variant="top" lang={lang} />
 
       <div class="share-row" data-share-row>
         <span class="share-label">{t("post.share", lang)}</span>
@@ -132,7 +133,14 @@ const langPrefix = `${baseUrl}${lang}/`;
         <a class="share-btn" href={shareHn} rel="noopener" target="_blank" data-share="hn">Hacker News</a>
         <a class="share-btn" href={shareReddit} rel="noopener" target="_blank" data-share="reddit">Reddit</a>
         <a class="share-btn" href={shareLinkedIn} rel="noopener" target="_blank" data-share="linkedin">LinkedIn</a>
-        <button class="share-btn" type="button" data-copy-link data-copy-url={canonicalUrl}>{t("post.copyLink", lang)}</button>
+        <button
+          class="share-btn"
+          type="button"
+          data-copy-link
+          data-copy-url={canonicalUrl}
+          data-copied-label={t("post.copied", lang)}
+          data-copy-failed-label={t("post.copyFailed", lang)}
+        >{t("post.copyLink", lang)}</button>
       </div>
 
       <div class="row">
@@ -150,6 +158,8 @@ const langPrefix = `${baseUrl}${lang}/`;
           {t("post.editOnGitHub", lang)}
         </a>
       </div>
+
+      <ArticleSubscribe lang={lang} slug={post.slug} />
     </article>
 
     <RelatedArticles post={post} related={related} />
@@ -158,7 +168,7 @@ const langPrefix = `${baseUrl}${lang}/`;
       <TopicGuides post={post} />
 
       {(prev || next) ? (
-        <nav class="prev-next" aria-label="Post navigation">
+        <nav class="prev-next" aria-label={t("post.navigation", lang)}>
           {prev ? (
             <a class="prev-next-item prev-next-prev" href={urlPathForPost(prev)} rel="prev">
               <span class="prev-next-label">{t("post.prev", lang)}</span>

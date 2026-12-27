@@ -26,8 +26,7 @@ const FEATURED_PATH = path.join(ROOT, "src", "data", "featured.json");
 const OUT_DIR = path.join(ROOT, "public");
 const SITE_URL = "https://startdebugging.net";
 
-const TAGLINE =
-  "Daily notes on .NET, C#, EF Core, MAUI, Blazor, and Flutter — for developers who ship.";
+const TAGLINE = JSON.parse(await fs.readFile(path.join(ROOT, "src/i18n/en.json"), "utf8"))["site.tagline"];
 
 // How many recent posts to include in the lightweight llms.txt index.
 const RECENT_LIMIT = 50;
