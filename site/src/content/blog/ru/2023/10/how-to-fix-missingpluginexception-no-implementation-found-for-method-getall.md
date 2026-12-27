@@ -1,6 +1,6 @@
 ---
 title: "Как исправить: MissingPluginException: No implementation found for method getAll"
-description: "Исправляем `MissingPluginException` 'No implementation found for method getAll' во Flutter для shared_preferences и подобных плагинов (package_info_plus и др.): ProGuard, регистрация плагина, minSdkVersion, hot restart."
+description: "Как отличить ошибку инициализации Flutter от отсутствия обработчика getAll и пустого хранилища shared_preferences, не перезаписывая настройки."
 pubDate: 2023-10-30
 updatedDate: 2023-11-01
 tags:
@@ -10,122 +10,58 @@ translationOf: "2023/10/how-to-fix-missingpluginexception-no-implementation-foun
 translatedBy: "claude"
 translationDate: 2026-05-01
 ---
-Это довольно распространённая проблема, которая обычно возникает в release-сборках Flutter. Чаще всего причина в том, что ProGuard на этапе сборки удаляет некоторые необходимые API, что приводит к исключениям об отсутствии реализации, как в примере ниже.
 
-```plaintext
-Unhandled exception:
-MissingPluginException(No implementation found for method getAll on channel plugins.flutter.io/shared_preferences)
-      MethodChannel.invokeMethod (package:flutter/src/services/platform_channel.dart:278:7)
-<asynchronous suspension>
-      SharedPreferences.getInstance (package:shared_preferences/shared_preferences.dart:25:27)
-<asynchronous suspension>
-      main (file:///lib/main.dart)
-<asynchronous suspension>
-      _startIsolate.<anonymous closure> (dart:isolate/runtime/libisolate_patch.dart:279:19)
-      _RawReceivePortImpl._handleMessage (dart:isolate/runtime/libisolate_patch.dart:165:12)
-```
+**Если вы добавили `shared_preferences` в уже запущенное приложение, полностью остановите его и заново соберите тот же вариант.** Если ошибка возникает только в тесте или фоновой задаче, сначала выясните, где выполняется этот код.
 
-При этом у этой проблемы на самом деле может быть несколько причин и, соответственно, несколько возможных решений. Ниже мы разберём их все.
+`MissingPluginException(No implementation found for method getAll on channel plugins.flutter.io/shared_preferences)`
 
-## Отключите минификацию и shrinking
+При первом чтении старый API `SharedPreferences.getInstance()` может вызвать [`getAll` через канал методов](https://pub.dev/documentation/shared_preferences_platform_interface/2.4.2/method_channel_shared_preferences/MethodChannelSharedPreferencesStore/getAll.html). Это [исключение](https://api.flutter.dev/flutter/services/MissingPluginException-class.html) означает, что в данном экземпляре движка ни один плагин не обработал вызов. Другие реализации могут использовать другие каналы.
 
-Если виноват действительно ProGuard, проблему можно быстро решить парой небольших изменений в конфигурации. Откройте файл `/android/app/build.gradle` и измените конфигурацию сборки `release` с:
+**Если чтение завершилось ошибкой, не сохраняйте значения по умолчанию.** Сохраните приложение и его данные. Зафиксируйте ошибку и стек вызовов, устраните причину сбоя и повторите чтение. Прежде чем возобновить запись, проверьте ключ, значение которого вам известно.
 
-```gradle
-buildTypes {
-    release {
-        signingConfig signingConfigs.release
-    }
-}
-```
+## Проверьте первое чтение при запуске
 
-на это:
-
-```gradle
-buildTypes {
-        release {
-            signingConfig signingConfigs.release
-            
-            minifyEnabled false
-            shrinkResources false
-        }
-}
-```
-
-## Обновите конфигурацию ProGuard
-
-Если предыдущий шаг не помог, можно пойти дальше и изменить конфигурацию ProGuard. Для этого добавьте в файл `build.gradle` две следующие строки сразу после строки `shrinkResources false`.
-
-```gradle
-useProguard true
-proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-```
-
-Затем создайте новый файл `proguard-rules.pro` в той же папке, где лежит `build.gradle` (`android/app/proguard-rules.pro`), со следующим содержимым:
-
-```gradle
--keep class androidx.lifecycle.DefaultLifecycleObserver
-```
-
-## Жёстко сошлитесь на плагин в `main.dart`
-
-Если вы не хотите отключать минификацию или shrinking ProGuard, можно попробовать явно сослаться на плагин в файле `main.dart`. Это поможет ProGuard правильно учесть все необходимые зависимости и не вырезать их при сборке.
-
-Просто вызовите любой метод плагина прямо в `main.dart` и снова запустите приложение.
-
-## Плагин не был зарегистрирован
-
-Убедитесь, что ваш плагин зарегистрирован, вызвав метод `registerWith` в `main.dart`.
+Если настройки нужны до вызова `runApp`, [инициализируйте привязку Flutter](https://api.flutter.dev/flutter/widgets/WidgetsFlutterBinding/ensureInitialized.html) до первого обращения к плагину. В остальных случаях это делает `runApp`. Этот диагностический пример для `main.dart` выводит только число видимых ключей. При ошибке чтения исключение передаётся вызывающему коду до вызова `runApp`.
 
 ```dart
-if (Platform.isAndroid) {
-    SharedPreferencesAndroid.registerWith();
-} else if (Platform.isIOS) {
-    SharedPreferencesIOS.registerWith();
+import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
+  final count = prefs.getKeys().length;
+  runApp(Text('$count', textDirection: TextDirection.ltr));
 }
 ```
 
-## Работа с `background_fetch`
+- **`FlutterError` с сообщением `Binding has not yet been initialized`** возникла в тесте в режиме отладки без строки инициализации. Проверьте, нет ли более раннего чтения, например в конструкторе сервиса.
+- **`MissingPluginException` после инициализации** означает, что у вызова по-прежнему нет обработчика. Инициализация позволяет Dart отправлять сообщения. Она не добавляет нативный код в запущенное приложение.
+- **`0` на экране** означает, что чтение прошло успешно, но видимых ключей нет. Если вы ожидали найти данные, перед записью проверьте идентификатор приложения, вариант сборки, префикс ключей и хранилище. При переходе на `SharedPreferencesAsync` на Android данные могут читаться уже из DataStore.
 
-При работе с `background_fetch` важно повторно регистрировать плагины внутри headless-задачи. Просто возьмите код регистрации выше и добавьте его в начало функции задачи.
+## Проверьте нативную сборку
 
-```dart
-void backgroundFetchTask(HeadlessTask task) async {
-    if (Platform.isAndroid) {
-        SharedPreferencesAndroid.registerWith();
-    } else if (Platform.isIOS) {
-        SharedPreferencesIOS.registerWith();
-    }
-}
-```
+В обычном приложении Flutter укажите `shared_preferences` в `pubspec.yaml`. Flutter автоматически подключит реализации для Android и iOS. После добавления или изменения нативного кода плагина остановите приложение, выполните `flutter pub get`, заново соберите и запустите тот же вариант. [Hot reload и hot restart](https://docs.flutter.dev/packages-and-plugins/using-packages) обновляют только код Dart. Найдите первую ошибку плагина в журналах сборки и запуска.
 
-## Слишком низкий `minSdkVersion`
+Если Gradle сообщает о конфликте `minSdk`, проверьте версию в `pubspec.lock`. В [плагине Android версии 2.5.5](https://github.com/flutter/packages/blob/shared_preferences_android-v2.5.5/packages/shared_preferences/shared_preferences_android/android/build.gradle.kts) указано `minSdk = 24`. Это требование к сборке. Изменение `minSdk` не зарегистрирует обработчик в уже работающем приложении.
 
-Возможно, вы нацелены на версию SDK, которая ниже минимальной, требуемой плагином. В таком случае при холодном запуске приложения вы должны увидеть ошибку, похожую на ту, что ниже.
+Если ошибка возникает только в релизной сборке, сравните точку входа, вариант приложения и логи регистрации плагина с отладочной сборкой. Оставьте настройки R8 без изменений. Рассматривайте [узкое правило сохранения кода](https://developer.android.com/topic/performance/app-optimization/keep-rules-best-practices), только если удалось выяснить, какой именно код оптимизатор удалил или переименовал.
 
-```gradle
-The plugin shared_preferences requires a higher Android SDK version.
-Fix this issue by adding the following to the file android\app\build.gradle:
+## Определите, какой движок отправил вызов
 
-android {
-  defaultConfig {
-    minSdkVersion 21
-  }
-}
-```
+Если на главном экране настройки читаются, а в другом экземпляре `FlutterEngine` чтение завершается ошибкой, найдите `SharedPreferencesPlugin` в сгенерированном коде регистрации плагинов. Убедитесь, что регистрация прошла успешно именно в том экземпляре, где возникает ошибка. Вызов `registerWith()` из Dart не установит недостающий нативный обработчик.
 
-Просто следуйте инструкциям из сообщения об ошибке, и проблема должна решиться.
+- Если на Android движок создаёт [`FlutterActivity`](https://api.flutter.dev/javadoc/io/flutter/embedding/android/FlutterActivity.html#configureFlutterEngine(io.flutter.embedding.engine.FlutterEngine)) и вы переопределяете `configureFlutterEngine`, сохраните вызов `super.configureFlutterEngine(flutterEngine)`. Если движок передаётся извне, проверьте код, который его создаёт.
+- При [встраивании Flutter в приложение для iOS](https://docs.flutter.dev/add-to-app/ios/add-flutter-screen) убедитесь, что `GeneratedPluginRegistrant` вызывается для движка нужного экрана. Избегайте повторной регистрации плагинов.
 
-## Возможно, сборка в некорректном состоянии
+## Проверьте выполнение в фоне
 
-Может быть, с вашим кодом и зависимостями проекта всё в порядке. Проект мог попасть в некорректное состояние во время установки плагина. Чтобы попробовать это исправить, выполните команду `flutter clean`, а затем `flutter pub get`. Это выполнит чистое восстановление зависимостей проекта. Запустите приложение снова и проверьте, осталась ли проблема.
+Для задачи без интерфейса, например в `background_fetch`, настройте обратный вызов по инструкции планировщика и проверьте движок, который он запускает. Если вы [сами создаёте изолят](https://docs.flutter.dev/perf/isolates#using-platform-plugins-in-isolates), передайте ему `RootIsolateToken` корневого изолята. В новом изоляте вызовите `BackgroundIsolateBinaryMessenger.ensureInitialized(token)` до обращения к платформенным каналам.
 
-## Конфликты с другими пакетами
+## Проверяйте пустое хранилище и ошибку чтения отдельно
 
-Существует несколько известных конфликтующих пакетов, которые могут приводить к этой проблеме. Попробуйте удалять их по одному и проверять, исчезает ли проблема, а после того как найдёте виновника, попробуйте обновить пакет — конфликты могут быть устранены в более новых версиях.
+В [модульных тестах и тестах виджетов](https://docs.flutter.dev/testing/plugins-in-tests) нативные плагины приложения недоступны. Чтобы имитировать пустое хранилище, вызовите [`SharedPreferences.setMockInitialValues({})`](https://pub.dev/documentation/shared_preferences/2.5.6/shared_preferences/SharedPreferences/setMockInitialValues.html) до первого чтения в тесте. В отдельном тесте смоделируйте исключение при чтении и убедитесь, что приложение ничего не записывает. Регистрацию нативного плагина проверьте в интеграционном тесте.
 
-Вот список пакетов, которые могут вызывать `MissingPluginException`:
+**Проверено на macOS arm64** командами `dart analyze` и `flutter test --no-pub`. Локальные тесты воспроизвели все три результата. После сбоя повторное чтение с имитацией обработчика вернуло один существующий ключ. Сборки для Android и iOS не запускались.
 
--   admob\_flutter
--   flutter\_webrtc
--   flutter\_facebook\_login
+Flutter 3.44.8, Dart 3.12.2, [`shared_preferences` 2.5.6](https://pub.dev/packages/shared_preferences/versions/2.5.6), [`shared_preferences_android` 2.5.5](https://pub.dev/packages/shared_preferences_android/versions/2.5.5), [`shared_preferences_foundation` 2.5.7](https://pub.dev/packages/shared_preferences_foundation/versions/2.5.7), [`shared_preferences_platform_interface` 2.4.2](https://github.com/flutter/packages/blob/shared_preferences_platform_interface-v2.4.2/packages/shared_preferences/shared_preferences_platform_interface/lib/method_channel_shared_preferences.dart), `jni` 1.1.2.
