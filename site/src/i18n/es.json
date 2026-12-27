@@ -117,6 +117,7 @@
 
   "site.tagline": "Guías prácticas de .NET, C#, EF Core, MAUI, Blazor y Flutter.",
   "site.brand": "Start Debugging",
+  "footer.sponsor": "Apoya a Marius Bughiu en GitHub",
   "site.copyright": "Marius Bughiu. Hecho con Astro.",
 
   "home.startHereCta": "Empieza aquí ›",

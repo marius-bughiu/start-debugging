@@ -43,6 +43,21 @@ for (const [lang, [english, pending, plan]] of Object.entries(locales)) {
   const prefix = prefixFor(lang);
   const copy = JSON.parse(readFileSync(path.join(site, "src/i18n", lang + ".json")));
 
+  test(lang + " readers can support the maintainer from the footer without a widget", () => {
+    const destination = "https://github.com/sponsors/marius-bughiu";
+    for (const route of [prefix + article + "/", prefix + "about/"]) {
+      const doc = page(route);
+      const links = doc.querySelectorAll(`footer a[href="${destination}"]`);
+      assert.equal(links.length, 1, route);
+      assert.equal(links[0].textContent.trim(), copy["footer.sponsor"]);
+      assert.match(links[0].textContent, /Marius Bughiu/);
+      assert.equal(links[0].closest("form, nav"), null);
+      assert.equal(links[0].hasAttribute("onclick"), false);
+      assert.ok(doc.querySelector('footer nav a[href="/rss.xml"]'));
+      assert.equal(doc.querySelector('iframe[src*="github.com/sponsors"]'), null);
+    }
+  });
+
   test(lang + " signup describes a future digest and preserves opt-ins and privacy", () => {
     const subscribe = page(prefix + "subscribe/");
     const post = page(prefix + article + "/");
