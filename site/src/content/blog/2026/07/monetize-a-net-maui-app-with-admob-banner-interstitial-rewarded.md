@@ -39,14 +39,19 @@ dotnet add package Plugin.AdMob
 Register the plugin in `MauiProgram.cs`. This single call registers `IInterstitialAdService`, `IRewardedAdService`, the consent service, and every ad-view handler in the DI container:
 
 ```cs
-public static MauiApp CreateMauiApp()
-{
-    var builder = MauiApp.CreateBuilder();
-    builder
-        .UseMauiApp<App>()
-        .UseAdMob();
+using Plugin.AdMob;
 
-    return builder.Build();
+public static class MauiProgram
+{
+    public static MauiApp CreateMauiApp()
+    {
+        var builder = MauiApp.CreateBuilder();
+        builder
+            .UseMauiApp<App>()
+            .UseAdMob();
+
+        return builder.Build();
+    }
 }
 ```
 
@@ -141,6 +146,7 @@ A banner is a XAML control. Declare the namespace and drop it into a layout — 
 
 ```xml
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:admob="clr-namespace:Plugin.AdMob;assembly=Plugin.AdMob"
              x:Class="MyApp.FeedPage">
     <Grid RowDefinitions="*,Auto">
@@ -159,7 +165,7 @@ A banner is a XAML control. Declare the namespace and drop it into a layout — 
 
 | AdSize | Width × Height | Notes |
 | --- | --- | --- |
-| `SmartBanner` | Screen width × 32/50/90 | Adapts height to the device |
+| `SmartBanner` | Available width × adaptive height | In 10.0.130 and 11.0.0 the SDK selects an anchored adaptive size |
 | `Banner` | 320 × 50 | The classic |
 | `LargeBanner` | 320 × 100 | |
 | `MediumRectangle` | 300 × 250 | Higher yield; use in-feed, not as a strip |
@@ -173,7 +179,7 @@ For a custom size, set `AdSize="Custom"` and supply the dimensions in density-in
 <admob:BannerAd AdSize="Custom" CustomAdWidth="200" CustomAdHeight="200" />
 ```
 
-The control exposes an `IsLoaded` property and a full set of events, so you can react to the ad's lifecycle — for example, only reveal the container once an ad actually fills:
+The control exposes an `IsLoaded` property and load events. The success handler receives `EventArgs`. The failure handler receives a `Plugin.AdMob.IAdError` with a `Message` property.
 
 ```xml
 <admob:BannerAd x:Name="Banner"
@@ -184,9 +190,9 @@ The control exposes an `IsLoaded` property and a full set of events, so you can 
 
 ```cs
 private void OnBannerLoaded(object? sender, EventArgs e)
-    => Banner.IsVisible = true;   // no empty gap while it loads or if it fails
+    => Banner.IsVisible = true;
 
-private void OnBannerFailed(object? sender, EventArgs e)
+private void OnBannerFailed(object? sender, Plugin.AdMob.IAdError error)
     => Banner.IsVisible = false;
 ```
 
@@ -200,7 +206,7 @@ The available banner events:
 | `OnAdClicked` | A click was recorded |
 | `OnAdOpened` | The ad opened a screen-covering overlay |
 | `OnAdClosed` | The user is about to return to your app after a click |
-| `OnAdSwiped` | A swipe was counted as a click (**Android only**) |
+| `OnAdSwiped` | Still declared in 10.0.130 and 11.0.0, but neither Android nor iOS reports banner swipes |
 
 ## Interstitial ads
 
@@ -209,6 +215,7 @@ Interstitials are full-screen, so they're a *service*, not a view. Two things ma
 Inject `IInterstitialAdService` (or resolve it from the service provider), preload with `PrepareAd()`, and show at your transition:
 
 ```cs
+using Plugin.AdMob;
 using Plugin.AdMob.Services;
 
 public partial class GamePage : ContentPage
@@ -240,7 +247,7 @@ var interstitialAds = IPlatformApplication.Current!.Services
     .GetRequiredService<IInterstitialAdService>();
 ```
 
-The service interface:
+The service interface in Plugin.AdMob 10.0.130 and 11.0.0 includes a load failure event.
 
 ```cs
 public interface IInterstitialAdService
@@ -252,6 +259,7 @@ public interface IInterstitialAdService
     void ShowAd();
 
     event EventHandler OnAdLoaded;
+    event EventHandler<IAdError> OnAdFailedToLoad;
 }
 ```
 
@@ -280,7 +288,7 @@ public interface IInterstitialAd
 }
 ```
 
-A self-refilling interstitial that's always ready for the next transition:
+To use this approach in `GamePage`, replace the constructor's `PrepareAd()` call with `PreloadInterstitial()`. Call `ShowInterstitialIfReady()` when the level ends. Loading and showing now use the same ad instance.
 
 ```cs
 private IInterstitialAd? _ad;
@@ -310,7 +318,7 @@ private void ShowInterstitialIfReady()
 
 Rewarded ads are the polite format: the user opts in ("Watch an ad to earn 50 coins"), and you grant the reward **only when the reward callback fires** — not when the ad is shown, and not when it's dismissed. The plugin gives you the reward through a callback on `PrepareAd`, or an `OnUserEarnedReward` event on the ad instance.
 
-The simplest path mirrors interstitials, with one extra parameter — the reward callback:
+The simplest path mirrors interstitials, with one extra parameter — the reward callback. Replace `Wallet.Add` with your own app's reward logic.
 
 ```cs
 using Plugin.AdMob;          // RewardItem
@@ -335,12 +343,12 @@ public partial class StorePage : ContentPage
             onUserEarnedReward: reward => GrantReward(reward));
     }
 
-    private void OnWatchAdForCoinsClicked(object sender, EventArgs e)
+    private async void OnWatchAdForCoinsClicked(object sender, EventArgs e)
     {
         if (_rewardedAds.IsAdLoaded)
             _rewardedAds.ShowAd();
         else
-            DisplayAlert("Not ready", "No ad available right now — try again shortly.", "OK");
+            await DisplayAlertAsync("Not ready", "No ad available right now — try again shortly.", "OK");
     }
 
     private void GrantReward(RewardItem reward)
@@ -358,7 +366,7 @@ public partial class StorePage : ContentPage
 public sealed record RewardItem(int Amount, string Type);
 ```
 
-The service interface:
+The rewarded service also reports load failures in Plugin.AdMob 10.0.130 and 11.0.0.
 
 ```cs
 public interface IRewardedAdService
@@ -370,6 +378,7 @@ public interface IRewardedAdService
     void ShowAd();
 
     event EventHandler OnAdLoaded;
+    event EventHandler<IAdError> OnAdFailedToLoad;
 }
 ```
 

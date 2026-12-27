@@ -98,14 +98,19 @@ The package version tracks the MAUI version it targets — `10.0.90` targets MAU
 Register it in `MauiProgram.cs`. This one call registers every ad-view handler plus `IInterstitialAdService`, `IRewardedAdService`, `IAppOpenAdService`, and `IAdConsentService` in the container:
 
 ```cs
-public static MauiApp CreateMauiApp()
-{
-    var builder = MauiApp.CreateBuilder();
-    builder
-        .UseMauiApp<App>()
-        .UseAdMob();
+using Plugin.AdMob;
 
-    return builder.Build();
+public static class MauiProgram
+{
+    public static MauiApp CreateMauiApp()
+    {
+        var builder = MauiApp.CreateBuilder();
+        builder
+            .UseMauiApp<App>()
+            .UseAdMob();
+
+        return builder.Build();
+    }
 }
 ```
 
@@ -190,9 +195,9 @@ Banner events are renamed but map one-to-one:
 | `AdsOpened` | `OnAdOpened` |
 | `AdsClosed` | `OnAdClosed` |
 | `AdsImpression` | `OnAdImpression` |
-| — | `OnAdLoaded`, `OnAdFailedToLoad`, `OnAdSwiped` (Android) |
+| — | `OnAdLoaded`, `OnAdFailedToLoad` |
 
-Those last three have no MTAdmob counterpart, and `OnAdLoaded` is the one to adopt immediately — it's what lets you avoid the empty gap that every Xamarin banner layout reserved unconditionally:
+The load events let you show the banner after it loads and hide it on failure. In Plugin.AdMob 10.0.130 and 11.0.0, `OnAdSwiped` is still declared but neither Android nor iOS reports banner swipes.
 
 ```xml
 <admob:BannerAd x:Name="Banner"
@@ -203,7 +208,7 @@ Those last three have no MTAdmob counterpart, and `OnAdLoaded` is the one to ado
 
 ```cs
 private void OnBannerLoaded(object? sender, EventArgs e) => Banner.IsVisible = true;
-private void OnBannerFailed(object? sender, EventArgs e) => Banner.IsVisible = false;
+private void OnBannerFailed(object? sender, Plugin.AdMob.IAdError error) => Banner.IsVisible = false;
 ```
 
 **Coming from a custom renderer instead?** You delete the renderer, the `View` subclass, the `ExportRenderer` attribute, and the platform layout code, and you write the six lines of XAML above. There is no handler to register — `UseAdMob()` registers the plugin's own.
@@ -225,6 +230,7 @@ if (CrossMTAdmob.Current.IsInterstitialLoaded())
 New — inject the service, and the call sites read almost the same:
 
 ```cs
+using Plugin.AdMob;
 using Plugin.AdMob.Services;
 
 public partial class GamePage : ContentPage
@@ -263,12 +269,12 @@ The method mapping:
 | `IsInterstitialLoaded()` | `IInterstitialAdService.IsAdLoaded` (property, not a method) |
 | `OnInterstitialLoaded` | `IInterstitialAdService.OnAdLoaded` |
 | `OnInterstitialClosed` | `IInterstitialAd.OnAdDismissed` (per-ad, see below) |
-| `OnInterstitialFailedToLoad` | `IInterstitialAd.OnAdFailedToLoad` |
+| `OnInterstitialFailedToLoad` | `IInterstitialAd.OnAdFailedToLoad` or `IInterstitialAdService.OnAdFailedToLoad` in 10.0.130 and 11.0.0 |
 | `OnInterstitialFailedToShow` | `IInterstitialAd.OnAdFailedToShow` |
 | `OnInterstitialOpened` | `IInterstitialAd.OnAdShowed` |
 | `OnInterstitialClicked` / `OnInterstitialImpression` | `IInterstitialAd.OnAdClicked` / `OnAdImpression` |
 
-Note the split: the *service* exposes only `IsAdLoaded`, `OnAdLoaded`, `PrepareAd`, `ShowAd`, and `CreateAd`. Everything else lives on an ad instance. If you relied on `OnInterstitialClosed` to load the next ad — the standard MTAdmob pattern — you need `CreateAd()`:
+For ads loaded with `PrepareAd()`, subscribe to load events on the service. If you relied on `OnInterstitialClosed` to load the next ad, switch to `CreateAd()` and subscribe to events on the returned instance. In `GamePage`, call `PreloadInterstitial()` in place of `PrepareAd()` and replace `OnLevelCompleted()` with the version below.
 
 ```cs
 private IInterstitialAd? _ad;
@@ -278,6 +284,12 @@ private void PreloadInterstitial()
     _ad = _interstitialAds.CreateAd("ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx");
     _ad.OnAdDismissed += (_, _) => PreloadInterstitial();   // self-refilling
     _ad.Load();
+}
+
+private void OnLevelCompleted()
+{
+    if (_ad?.IsLoaded == true)
+        _ad.Show();
 }
 ```
 
@@ -295,17 +307,21 @@ if (CrossMTAdmob.Current.IsRewardedLoaded())
     CrossMTAdmob.Current.ShowRewarded();
 ```
 
+Inject `IRewardedAdService` from `Plugin.AdMob.Services` as `_rewardedAds` in your MAUI page. Loading is asynchronous, so call `PreloadReward()` ahead of time and check readiness when the user taps the button. `Wallet.Add` represents your app's reward logic.
+
 ```cs
-// New
-using Plugin.AdMob;          // RewardItem
-using Plugin.AdMob.Services;
+private void PreloadReward()
+{
+    _rewardedAds.PrepareAd(
+        "ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx",
+        onUserEarnedReward: reward => Wallet.Add(reward.Amount));
+}
 
-_rewardedAds.PrepareAd(
-    "ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx",
-    onUserEarnedReward: reward => Wallet.Add(reward.Amount));
-
-if (_rewardedAds.IsAdLoaded)
-    _rewardedAds.ShowAd();
+private void OnWatchAdClicked(object sender, EventArgs e)
+{
+    if (_rewardedAds.IsAdLoaded)
+        _rewardedAds.ShowAd();
+}
 ```
 
 | MTAdmob | Plugin.AdMob |
@@ -315,8 +331,10 @@ if (_rewardedAds.IsAdLoaded)
 | `IsRewardedLoaded()` | `IRewardedAdService.IsAdLoaded` |
 | `OnUserEarnedReward` | the `onUserEarnedReward` callback, or `IRewardedAd.OnUserEarnedReward` |
 | `OnRewardedClosed` | `IRewardedAd.OnAdDismissed` |
-| `OnRewardedFailedToLoad` / `OnRewardedFailedToShow` | `IRewardedAd.OnAdFailedToLoad` / `OnAdFailedToShow` |
-| `OnRewardedLoaded` / `OnRewardedOpened` | `IRewardedAd.OnAdLoaded` / `OnAdShowed` |
+| `OnRewardedFailedToLoad` | `IRewardedAd.OnAdFailedToLoad` or `IRewardedAdService.OnAdFailedToLoad` in 10.0.130 and 11.0.0 |
+| `OnRewardedFailedToShow` | `IRewardedAd.OnAdFailedToShow` |
+| `OnRewardedLoaded` | `IRewardedAdService.OnAdLoaded` for `PrepareAd()`, or `IRewardedAd.OnAdLoaded` for `CreateAd()` |
+| `OnRewardedOpened` | `IRewardedAd.OnAdShowed` |
 
 One upgrade to make while you're in here: MTAdmob's `OnUserEarnedReward` gave you an event with no reward payload, so most Xamarin apps hard-coded the amount at the call site. Plugin.AdMob hands you a `RewardItem`:
 
