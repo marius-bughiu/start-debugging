@@ -145,38 +145,38 @@ static async Task<bool> WaitForStableSizeAsync(
 
 ## Паттерн 3: продьюсер кооперируется -- пишите, потом переименовывайте
 
-Если вы контролируете писателя, обнаруживать ничего не надо. Пишите в `final.csv.tmp`, делайте fsync, закрывайте и переименовывайте в `final.csv`. `FileSystemWatcher` потребителя следит за `Renamed` (или `Created` с финальным расширением) и реагирует. На одном томе NTFS или ext4 `File.Move` атомарен: либо назначение существует с полным содержимым, либо его нет вовсе.
+Для каждой записи создавайте отдельный временный файл в целевом каталоге. Функция получает поток и токен отмены. Закройте поток перед переименованием, а на стороне читателя отслеживайте итоговое имя файла. В файловых системах с атомарной заменой читатель не увидит частично записанный файл. Для защиты от перебоев питания нужны дополнительные меры.
 
 ```csharp
-// .NET 11, C# 14 -- producer side
 static async Task WriteAtomicallyAsync(
     string finalPath,
-    Func<Stream, Task> writeBody,
+    Func<Stream, CancellationToken, Task> writeBody,
     CancellationToken ct)
 {
-    var tmpPath = finalPath + ".tmp";
+    ct.ThrowIfCancellationRequested();
+    finalPath = Path.GetFullPath(finalPath);
+    var tmpPath = Path.Combine(
+        Path.GetDirectoryName(finalPath)!, Path.GetRandomFileName() + ".tmp");
 
-    await using (var fs = new FileStream(
-        tmpPath,
-        FileMode.Create,
-        FileAccess.Write,
-        FileShare.None,
-        bufferSize: 81920,
-        useAsync: true))
+    var temp = new FileStream(
+        tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+        bufferSize: 81920, useAsync: true);
+    try
     {
-        await writeBody(fs, ct);
-        await fs.FlushAsync(ct);
-        // FlushAsync flushes the .NET buffer; FlushToDisk forces fsync.
-        // For most use cases FlushAsync + closing the handle is enough,
-        // because Windows Cached Manager and the Linux page cache will
-        // serialize the rename after the writes. If you must survive a
-        // crash mid-write, also call:
-        //   fs.Flush(flushToDisk: true);
-    }
+        await using (temp)
+        {
+            await writeBody(temp, ct);
+            await temp.FlushAsync(ct);
+        }
 
-    // File.Move with overwrite=true uses MoveFileEx with MOVEFILE_REPLACE_EXISTING
-    // on Windows and rename(2) on POSIX. Both are atomic on the same volume.
-    File.Move(tmpPath, finalPath, overwrite: true);
+        ct.ThrowIfCancellationRequested();
+        File.Move(tmpPath, finalPath, overwrite: true);
+    }
+    catch
+    {
+        File.Delete(tmpPath);
+        throw;
+    }
 }
 ```
 

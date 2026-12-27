@@ -189,39 +189,58 @@ public async Task ProcessRequestAsync()
 
 ## Testable timeouts with TimeProvider
 
-Waiting 5 real seconds in a unit test is slow and flaky. `TimeProvider`, introduced in .NET 8 and stable in .NET 11, makes the internal timer injectable:
+Pass a reusable `HttpClient` and an optional `TimeProvider` to the method. The `CancellationTokenSource` constructor uses that clock to schedule cancellation after five seconds.
 
 ```csharp
-// .NET 11, C# 14
-public async Task<string> FetchAsync(
-    string url,
-    TimeProvider? clock = null)
+public static class Downloader
 {
-    clock ??= TimeProvider.System;
-    using var cts = clock.CreateCancellationTokenSource(TimeSpan.FromSeconds(5));
+    public static async Task<string> FetchAsync(
+        HttpClient client, string url, TimeProvider? clock = null)
+    {
+        using var cts = new CancellationTokenSource(
+            TimeSpan.FromSeconds(5), clock ?? TimeProvider.System);
 
-    using HttpClient http = new();
-    return await http.GetStringAsync(url, cts.Token);
+        return await client.GetStringAsync(url, cts.Token);
+    }
 }
 ```
 
-In tests, inject `FakeTimeProvider` from the `Microsoft.Extensions.TimeProvider.Testing` NuGet package:
+Put this xUnit test in a separate file with implicit usings enabled. Install `Microsoft.Extensions.TimeProvider.Testing` for `FakeTimeProvider`. The handler waits for cancellation without making a network request.
 
 ```csharp
-// xUnit, .NET 11, C# 14
-[Fact]
-public async Task FetchAsync_ThrowsOnTimeout()
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+
+public sealed class TimeoutTests
 {
-    var clock = new FakeTimeProvider();
-    Task<string> fetch = FetchAsync("https://slow.example.com", clock);
+    private sealed class SlowHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken token)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            throw new InvalidOperationException("Expected cancellation.");
+        }
+    }
 
-    clock.Advance(TimeSpan.FromSeconds(10));  // jump 10 seconds instantly
+    [Fact]
+    public async Task FetchAsync_ThrowsOnTimeout()
+    {
+        var clock = new FakeTimeProvider();
+        using var client = new HttpClient(new SlowHandler());
+        var fetch = Downloader.FetchAsync(client, "https://example.test/", clock);
 
-    await Assert.ThrowsAsync<OperationCanceledException>(() => fetch);
+        clock.Advance(TimeSpan.FromSeconds(4));
+        Assert.False(fetch.IsCompleted);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => fetch.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
 }
 ```
 
-The cancellation fires synchronously when you advance the clock. No `Task.Delay`. No flaky timing.
+The fake clock advances to four seconds, then to the five-second deadline. `ThrowsAnyAsync` also accepts `TaskCanceledException`. The two-second `WaitAsync` guard only limits the wait if cancellation fails.
 
 ## Dispose the CTS
 
@@ -261,5 +280,5 @@ Disposal cancels the pending timer, releases wait handles, and removes the CTS f
 - [CancellationTokenSource.CancelAfter -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource.cancelafter)
 - [CancellationTokenSource.TryReset -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource.tryreset)
 - [Task.WaitAsync -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.waitasync)
-- [TimeProvider.CreateCancellationTokenSource -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.timeprovidertaskextensions.createcancellationtokensource)
+- [CancellationTokenSource(TimeSpan, TimeProvider) -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource.-ctor)
 - [Microsoft.Extensions.TimeProvider.Testing on NuGet](https://www.nuget.org/packages/Microsoft.Extensions.TimeProvider.Testing)

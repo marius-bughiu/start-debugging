@@ -192,39 +192,58 @@ public async Task ProcessRequestAsync()
 
 ## Тестируемые тайм-ауты с TimeProvider
 
-Ждать 5 реальных секунд в модульном тесте медленно и ненадёжно. `TimeProvider`, введённый в .NET 8 и стабильный в .NET 11, делает внутренний таймер внедряемым:
+Передайте методу повторно используемый `HttpClient` и при необходимости `TimeProvider`. Конструктор `CancellationTokenSource` использует эти часы, чтобы запланировать отмену через пять секунд.
 
 ```csharp
-// .NET 11, C# 14
-public async Task<string> FetchAsync(
-    string url,
-    TimeProvider? clock = null)
+public static class Downloader
 {
-    clock ??= TimeProvider.System;
-    using var cts = clock.CreateCancellationTokenSource(TimeSpan.FromSeconds(5));
+    public static async Task<string> FetchAsync(
+        HttpClient client, string url, TimeProvider? clock = null)
+    {
+        using var cts = new CancellationTokenSource(
+            TimeSpan.FromSeconds(5), clock ?? TimeProvider.System);
 
-    using HttpClient http = new();
-    return await http.GetStringAsync(url, cts.Token);
+        return await client.GetStringAsync(url, cts.Token);
+    }
 }
 ```
 
-В тестах внедряйте `FakeTimeProvider` из NuGet-пакета `Microsoft.Extensions.TimeProvider.Testing`:
+Поместите этот тест xUnit в отдельный файл с включёнными неявными директивами using. Для работы с `FakeTimeProvider` установите пакет `Microsoft.Extensions.TimeProvider.Testing`. Обработчик ждёт отмены без обращения к сети.
 
 ```csharp
-// xUnit, .NET 11, C# 14
-[Fact]
-public async Task FetchAsync_ThrowsOnTimeout()
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+
+public sealed class TimeoutTests
 {
-    var clock = new FakeTimeProvider();
-    Task<string> fetch = FetchAsync("https://slow.example.com", clock);
+    private sealed class SlowHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken token)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            throw new InvalidOperationException("Expected cancellation.");
+        }
+    }
 
-    clock.Advance(TimeSpan.FromSeconds(10));  // мгновенно перематываем на 10 секунд
+    [Fact]
+    public async Task FetchAsync_ThrowsOnTimeout()
+    {
+        var clock = new FakeTimeProvider();
+        using var client = new HttpClient(new SlowHandler());
+        var fetch = Downloader.FetchAsync(client, "https://example.test/", clock);
 
-    await Assert.ThrowsAsync<OperationCanceledException>(() => fetch);
+        clock.Advance(TimeSpan.FromSeconds(4));
+        Assert.False(fetch.IsCompleted);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => fetch.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
 }
 ```
 
-Отмена срабатывает синхронно при перемотке часов. Без `Task.Delay`. Без нестабильного времени выполнения тестов.
+В тесте часы переводятся сначала на четыре секунды вперёд, а затем до отметки в пять секунд. `ThrowsAnyAsync` также принимает `TaskCanceledException`. Двухсекундный предел `WaitAsync` ограничивает ожидание на случай сбоя отмены.
 
 ## Освобождение CTS
 
@@ -264,5 +283,5 @@ await DoWorkAsync(cts.Token);
 - [CancellationTokenSource.CancelAfter -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource.cancelafter)
 - [CancellationTokenSource.TryReset -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource.tryreset)
 - [Task.WaitAsync -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.waitasync)
-- [TimeProvider.CreateCancellationTokenSource -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.timeprovidertaskextensions.createcancellationtokensource)
+- [CancellationTokenSource(TimeSpan, TimeProvider) -- Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource.-ctor)
 - [Microsoft.Extensions.TimeProvider.Testing на NuGet](https://www.nuget.org/packages/Microsoft.Extensions.TimeProvider.Testing)

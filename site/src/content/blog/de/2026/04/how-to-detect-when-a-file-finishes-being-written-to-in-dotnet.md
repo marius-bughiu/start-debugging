@@ -145,38 +145,38 @@ Kombinieren Sie in Produktion mit Muster 1: pollen Sie auf stabile Grosse, dann 
 
 ## Muster 3: Der Producer kooperiert -- schreiben, dann umbenennen
 
-Wenn Sie den Schreiber kontrollieren, mussen Sie nichts erkennen. Schreiben Sie nach `final.csv.tmp`, fsync, schliessen und auf `final.csv` umbenennen. Der `FileSystemWatcher` des Konsumenten beobachtet `Renamed` (oder `Created` der finalen Erweiterung) und reagiert. Auf demselben NTFS- oder ext4-Volume ist `File.Move` atomar: entweder das Ziel existiert mit der vollstandigen Nutzlast, oder es existiert gar nicht.
+Erstellen Sie für jeden Schreibvorgang eine eigene temporäre Datei im Zielverzeichnis. Der Callback erhält den Stream und das Abbruchtoken. Schließen Sie den Stream vor dem Umbenennen und überwachen Sie den endgültigen Dateinamen. Auf Dateisystemen mit atomarem Ersetzen bleiben unvollständige Schreibvorgänge so unsichtbar. Für den Schutz vor Stromausfall sind zusätzliche Maßnahmen nötig.
 
 ```csharp
-// .NET 11, C# 14 -- producer side
 static async Task WriteAtomicallyAsync(
     string finalPath,
-    Func<Stream, Task> writeBody,
+    Func<Stream, CancellationToken, Task> writeBody,
     CancellationToken ct)
 {
-    var tmpPath = finalPath + ".tmp";
+    ct.ThrowIfCancellationRequested();
+    finalPath = Path.GetFullPath(finalPath);
+    var tmpPath = Path.Combine(
+        Path.GetDirectoryName(finalPath)!, Path.GetRandomFileName() + ".tmp");
 
-    await using (var fs = new FileStream(
-        tmpPath,
-        FileMode.Create,
-        FileAccess.Write,
-        FileShare.None,
-        bufferSize: 81920,
-        useAsync: true))
+    var temp = new FileStream(
+        tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+        bufferSize: 81920, useAsync: true);
+    try
     {
-        await writeBody(fs, ct);
-        await fs.FlushAsync(ct);
-        // FlushAsync flushes the .NET buffer; FlushToDisk forces fsync.
-        // For most use cases FlushAsync + closing the handle is enough,
-        // because Windows Cached Manager and the Linux page cache will
-        // serialize the rename after the writes. If you must survive a
-        // crash mid-write, also call:
-        //   fs.Flush(flushToDisk: true);
-    }
+        await using (temp)
+        {
+            await writeBody(temp, ct);
+            await temp.FlushAsync(ct);
+        }
 
-    // File.Move with overwrite=true uses MoveFileEx with MOVEFILE_REPLACE_EXISTING
-    // on Windows and rename(2) on POSIX. Both are atomic on the same volume.
-    File.Move(tmpPath, finalPath, overwrite: true);
+        ct.ThrowIfCancellationRequested();
+        File.Move(tmpPath, finalPath, overwrite: true);
+    }
+    catch
+    {
+        File.Delete(tmpPath);
+        throw;
+    }
 }
 ```
 
