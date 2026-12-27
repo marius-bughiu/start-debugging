@@ -15,27 +15,27 @@ C# 14 ships with .NET 10 and brings the most requested evolution to extension me
 
 Previously, adding functionality to a type you don't own meant creating a static class with static methods and a `this` modifier. That pattern worked for methods but left properties and operators out of reach.
 
-C# 14 introduces **extension blocks**, a dedicated syntax that groups related extension members together:
+C# 14 introduces **extension blocks** to group related members. Save this example as `Words.cs` and run `dotnet run --file Words.cs` with the .NET 10 SDK.
 
 ```csharp
+string title = "Hello World";
+Console.WriteLine(title.IsEmpty);   // False
+Console.WriteLine(title.WordCount); // 2
+
 public static class StringExtensions
 {
     extension(string s)
     {
-        public bool IsNullOrEmpty => string.IsNullOrEmpty(s);
+        public bool IsEmpty => string.IsNullOrEmpty(s);
 
         public int WordCount => s.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
     }
 }
 ```
 
-The `extension(string s)` block declares that all members inside extend `string`. You can now access these as properties:
+This sample printed `False` and `2` on macOS arm64 with .NET SDK 10.0.302 and runtime 10.0.10. Inside each property, `s` is the string to the left of the dot.
 
-```csharp
-string title = "Hello World";
-Console.WriteLine(title.IsNullOrEmpty);  // False
-Console.WriteLine(title.WordCount);       // 2
-```
+Why call the property `IsEmpty`? The compiler looks for members on `string` before it considers extensions. If you name the property `IsNullOrEmpty`, `title.IsNullOrEmpty` resolves to the existing method group. Passing that to `Console.WriteLine` gives CS1503 because the compiler can't convert the method group to `bool`.
 
 ## Extension Operators
 
