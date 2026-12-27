@@ -19,7 +19,7 @@ const isInArticle = variant === "in-article";
 
 {slot ? (
   <aside class={`adslot adslot-${variant}`} aria-label={adLabels[lang]}>
-    <span class="adslot-label muted">{adLabels[lang]}</span>
+    <span class="adslot-label muted" data-pagefind-ignore>{adLabels[lang]}</span>
     {isInArticle ? (
       <ins
         class="adsbygoogle"
