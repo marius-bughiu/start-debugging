@@ -34,6 +34,7 @@ import "dotenv/config";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import matter from "gray-matter";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -71,16 +72,58 @@ async function walk(dir) {
   return out;
 }
 
-async function loadLog() {
-  try {
-    return JSON.parse(await fs.readFile(LOG_PATH, "utf8"));
-  } catch {
-    return {};
-  }
+const nonempty = (s) => typeof s === "string" && s.trim().length > 0;
+const validId = (id) => typeof id === "string" && /^[a-zA-Z0-9][\w-]*$/.test(id);
+const validWeek = (wk) => typeof wk === "string" && /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(wk);
+const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function validEntry([week, entry]) {
+  return validWeek(week) && object(entry) &&
+    nonempty(entry.at) && Number.isFinite(Date.parse(entry.at)) && new Date(entry.at).toISOString() === entry.at &&
+    Array.isArray(entry.slugs) && entry.slugs.length > 0 && entry.slugs.every(nonempty) &&
+    (entry.pending === true
+      ? typeof entry.send === "boolean" && !("id" in entry) && !("sent" in entry)
+      : !("pending" in entry) && validId(entry.id) && typeof entry.sent === "boolean");
 }
 
-async function saveLog(log) {
-  await fs.writeFile(LOG_PATH, JSON.stringify(log, null, 2) + "\n", "utf8");
+async function loadLog() {
+  const stat = await fs.lstat(LOG_PATH).catch((err) => {
+    if (err.code !== "ENOENT") throw err;
+  });
+  if (!stat) return {};
+  if (!stat.isFile()) throw new Error("Digest log is not a regular file.");
+  const raw = await fs.readFile(LOG_PATH, "utf8");
+  let log;
+  try {
+    log = JSON.parse(raw);
+  } catch {
+    throw new Error("Invalid JSON in digest log.");
+  }
+  if (!object(log) || !Object.entries(log).every(validEntry)) throw new Error("Invalid digest log.");
+  return log;
+}
+
+// The exclusive sibling doubles as a short writer lock. Re-read under the
+// lock so two successful history checks cannot both reserve the same week.
+async function updateLog(wk, expected, entry) {
+  if (!validEntry([wk, entry])) throw new Error("Cannot record an invalid digest entry.");
+  const temp = LOG_PATH + ".tmp";
+  const file = await fs.open(temp, "wx");
+  try {
+    const log = await loadLog();
+    if (!isDeepStrictEqual(log[wk], expected)) {
+      throw new Error(`Digest reservation changed for ${wk}.`);
+    }
+    log[wk] = entry;
+    await file.writeFile(JSON.stringify(log, null, 2) + "\n");
+    await file.sync();
+    await file.close();
+    await fs.rename(temp, LOG_PATH);
+  } catch (err) {
+    await file.close();
+    await fs.unlink(temp);
+    throw err;
+  }
 }
 
 function slugFromFile(file) {
@@ -98,7 +141,7 @@ function utmUrl(slug) {
 
 function weekId(d = new Date()) {
   // ISO week key YYYY-Www so we can key logs + Buttondown subjects.
-  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const date = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
   const dayNum = date.getUTCDay() || 7;
   date.setUTCDate(date.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
@@ -184,30 +227,52 @@ function renderPlainText(posts, { subject, intro }) {
 
 // --- Buttondown ----------------------------------------------------------
 
-async function buttondownCreate({ subject, body, plaintext, send }) {
-  const key = process.env.BUTTONDOWN_API_KEY;
-  if (!key) throw new Error("BUTTONDOWN_API_KEY is not set");
+const EMAILS = "https://api.buttondown.com/v1/emails";
 
-  const res = await fetch("https://api.buttondown.com/v1/emails", {
-    method: "POST",
+async function request(url, method, data) {
+  // Never follow redirects or print response bodies, headers or transport errors.
+  const res = await fetch(url, {
+    method,
+    redirect: "error",
+    signal: AbortSignal.timeout(30_000),
     headers: {
-      Authorization: `Token ${key}`,
+      Authorization: `Token ${process.env.BUTTONDOWN_API_KEY}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      subject,
-      body,
-      // Buttondown renders `body` as markdown by default; plaintext is
-      // optional but improves deliverability/accessibility.
-      email_type: "public",
-      status: send ? "about_to_send" : "draft",
-    }),
-  });
-  if (!res.ok) {
-    const txt = await res.text().catch(() => "");
-    throw new Error(`Buttondown ${res.status}: ${txt.slice(0, 400)}`);
+    body: JSON.stringify(data),
+  }).catch(() => { throw new Error(`Buttondown ${method} failed.`); });
+  if (res.status !== (method === "GET" ? 200 : 201)) {
+    throw new Error(`Buttondown ${method} HTTP ${res.status}.`);
   }
-  return res.json();
+  return res.json().catch(() => { throw new Error(`Invalid Buttondown ${method} response.`); });
+}
+
+async function alreadyCreated(wk, subject) {
+  // Include all statuses. Build page URLs ourselves, never forward the token
+  // to a URL supplied by a response.
+  const seen = new Set();
+  let total;
+  for (let page = 1; page <= 100; page++) {
+    const url = page === 1 ? EMAILS : `${EMAILS}?page=${page}`;
+    const { results, next, count } = await request(url, "GET") ?? {};
+    total ??= count;
+    if (!Array.isArray(results) || !Number.isSafeInteger(count) || count < 0 || count !== total) {
+      throw new Error("Invalid Buttondown email history.");
+    }
+    for (const email of results) {
+      const marker = email?.metadata?.start_debugging_week;
+      if (!validId(email?.id) || seen.has(email.id) || !nonempty(email.subject) ||
+          !nonempty(email.status) || ("metadata" in email && !object(email.metadata)) ||
+          (marker !== undefined && !validWeek(marker))) {
+        throw new Error("Invalid or repeated Buttondown email.");
+      }
+      if (email.subject.trim() === subject || marker === wk) return true;
+      seen.add(email.id);
+    }
+    if (next === null && seen.size === total) return false;
+    if (!results.length || seen.size >= total || next !== `${EMAILS}?page=${page + 1}`) break;
+  }
+  throw new Error("Incomplete Buttondown email history.");
 }
 
 // --- Main ----------------------------------------------------------------
@@ -226,12 +291,6 @@ async function main() {
     return;
   }
 
-  const log = await loadLog();
-  if (log[wk] && APPLY) {
-    console.log(`[weekly-digest] already sent/drafted for ${wk} at ${log[wk].at}. Use --force (not implemented) to override.`);
-    return;
-  }
-
   const subject = `Start Debugging weekly - ${wk}`;
   const intro =
     "The best new posts on Start Debugging this week. Pick the one that solves something you're stuck on; skip the rest.";
@@ -245,24 +304,40 @@ async function main() {
   }
 
   if (!APPLY) {
-    console.log("\nDry run - nothing sent. Re-run with --apply (draft) or --apply --send (deliver).");
+    console.log("\nDry run - preview only. No history checked or email created.");
     return;
   }
 
-  const res = await buttondownCreate({ subject, body, plaintext, send: SEND });
-  console.log(
-    `[weekly-digest] Buttondown ${SEND ? "queued for send" : "saved as draft"}: id=${res.id} subject="${res.subject}"`,
-  );
-  log[wk] = {
-    at: new Date().toISOString(),
-    id: res.id,
-    sent: !!SEND,
-    slugs: posts.map((p) => p.slug),
-  };
-  await saveLog(log);
+  const existing = (await loadLog())[wk];
+  if (existing?.pending) throw new Error(`Unresolved attempt for ${wk}.`);
+  if (existing) {
+    console.log(`[weekly-digest] Already recorded for ${wk}. Skipping.`);
+    return;
+  }
+  if (!nonempty(process.env.BUTTONDOWN_API_KEY)) throw new Error("BUTTONDOWN_API_KEY is not set");
+  if (await alreadyCreated(wk, subject)) {
+    console.log(`[weekly-digest] Buttondown already has ${wk}. Skipping.`);
+    return;
+  }
+
+  const slugs = posts.map((p) => p.slug);
+  const reservation = { pending: true, at: new Date().toISOString(), send: SEND, slugs };
+  await updateLog(wk, undefined, reservation);
+  const res = await request(EMAILS, "POST", {
+    subject, body, email_type: "public", status: SEND ? "about_to_send" : "draft",
+    metadata: { start_debugging_week: wk },
+  });
+  const statuses = SEND ? ["about_to_send", "in_flight", "sent"] : ["draft"];
+  if (!validId(res?.id) || res.subject !== subject || !statuses.includes(res.status) ||
+      res.metadata?.start_debugging_week !== wk) {
+    throw new Error("Unconfirmed Buttondown POST response.");
+  }
+  await updateLog(wk, reservation, { at: new Date().toISOString(), id: res.id, sent: SEND, slugs });
+  console.log(`[weekly-digest] Buttondown ${SEND ? "accepted send request" : "saved as draft"} for ${wk}.`);
 }
 
 main().catch((err) => {
-  console.error("[weekly-digest] failed:", err);
-  process.exit(1);
+  console.error("[weekly-digest] failed:", err.message);
+  console.error("Do not retry. Reconcile history and local state first (site/scripts/weekly-digest.md).");
+  process.exitCode = 1;
 });
