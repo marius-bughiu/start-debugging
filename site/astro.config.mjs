@@ -8,6 +8,7 @@ import { isTagAliasPath } from "./src/lib/tags.mjs";
 import rehypeRaw from "rehype-raw";
 import { rehypeArticleImages } from "./src/lib/rehype-article-images.mjs";
 import { installAstroContentStoreWorkaround } from "./src/lib/astro-content-store.mjs";
+import { shikiInheritedColors } from "./src/lib/shiki-inherited-colors.mjs";
 
 await installAstroContentStoreWorkaround();
 
@@ -71,6 +72,7 @@ export default defineConfig({
     shikiConfig: {
       themes: { light: "github-light", dark: "github-dark-default" },
       defaultColor: false,
+      transformers: [shikiInheritedColors],
     },
     rehypePlugins: [rehypeRaw, rehypeArticleImages, rehypeInjectAd],
   },
