@@ -16,7 +16,7 @@ translatedBy: "claude"
 translationDate: 2026-10-12
 ---
 
-O pacote quase nunca está quebrado, e limpar o cache do NuGet não vai ajudar. Esta mensagem significa que o SDK que executa `dotnet tool install` não encontrou nenhuma pasta `tools/<tfm>/` que pudesse usar. A causa habitual é uma ferramenta compilada apenas para um .NET mais novo que o próprio SDK, por exemplo `dotnet-ef` 10.0.0/10.0.1 ou 11.0 no SDK 8 ou 9. Execute `dotnet --version` na pasta em que a instalação falha. Depois, ou migre para um SDK pelo menos tão novo quanto o framework de destino da ferramenta, ou fixe uma versão da ferramenta que traga uma pasta `tools/` mais antiga (`dotnet-ef` 10.0.2 e posteriores voltaram a trazer `net8.0`). Se o pacote não for uma ferramenta .NET (`Microsoft.EntityFrameworkCore.Tools`, `Microsoft.EntityFrameworkCore.Design`), instale `dotnet-ef`. Tudo abaixo foi reproduzido em 2026-10-12 com os SDKs 8.0.425, 9.0.318 e 10.0.302 no macOS arm64, contra o nuget.org real.
+O pacote quase nunca está quebrado, e limpar o cache do NuGet não vai ajudar. Esta mensagem significa que o SDK que executa `dotnet tool install` não encontrou nenhuma pasta `tools/<tfm>/` que pudesse usar. A causa habitual é uma ferramenta compilada apenas para um .NET mais novo que o próprio SDK, por exemplo `dotnet-ef` 10.0.0/10.0.1 ou 11.0 no SDK 8 ou 9. Execute `dotnet --version` na pasta em que a instalação falha. Depois, ou migre para um SDK pelo menos tão novo quanto o framework de destino da ferramenta, ou fixe uma versão da ferramenta que traga uma pasta `tools/` mais antiga e seja compatível com o projeto. Se o pacote não for uma ferramenta .NET (`Microsoft.EntityFrameworkCore.Tools`, `Microsoft.EntityFrameworkCore.Design`), instale `dotnet-ef`. Os testes originais foram feitos em 2026-10-12 com os SDKs 8.0.425, 9.0.318 e 10.0.302 no macOS arm64, com pacotes obtidos diretamente do nuget.org.
 
 ## O erro em contexto
 
@@ -65,7 +65,7 @@ Então há três causas reais por trás de uma única string, ordenadas pela fre
 Estes comandos usam `--tool-path` para que nada toque na sua pasta de ferramentas globais. Cada bloco mostra a versão do SDK que o executou.
 
 ```bash
-# SDK 9.0.318 (also identical on SDK 8.0.425)
+# 2026-10-12, SDK 9.0.318 (also identical on SDK 8.0.425)
 dotnet tool install dotnet-ef --version 10.0.1 --tool-path ./tools
 # Settings file 'DotnetToolSettings.xml' was not found in the package.  exit 1
 
@@ -79,7 +79,7 @@ dotnet tool install dotnet-ef --tool-path ./tools
 # Tool 'dotnet-ef' (version '10.0.12') was successfully installed.  exit 0
 ```
 
-A última linha importa. O simples `dotnet tool install dotnet-ef` resolve hoje para 10.0.12 e funciona nos SDKs 8 e 9. A falha só aparece quando uma versão é fixada, em um manifesto `dotnet-tools.json` ou em um script de CI escrito em novembro de 2025, por exemplo. Este é o layout de `tools/` de cada versão de `dotnet-ef` que verifiquei no nuget.org:
+Em 12 de outubro de 2026, o último comando instalou a versão [10.0.12](https://www.nuget.org/packages/dotnet-ef/10.0.12) com os SDKs 8 e 9. A tabela mostra os resultados das instalações daquele dia.
 
 | versão do dotnet-ef | pasta tools | Instala no SDK 8 / 9 | Instala no SDK 10 |
 |---|---|---|---|
@@ -88,6 +88,8 @@ A última linha importa. O simples `dotnet tool install dotnet-ef` resolve hoje 
 | 10.0.0, 10.0.1 | `tools/net10.0/any/` | **não** | sim |
 | 10.0.2 a 10.0.12 | `tools/net8.0/any/` | sim | sim |
 | 11.0.0-rc.1.26425.128 | `tools/net10.0/any/` | **não** | sim |
+
+Sem `--version`, [uma nova instalação seleciona a versão estável mais recente](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-tool-install) das fontes configuradas. A primeira versão estável da série 11, [dotnet-ef 11.0.0](https://www.nuget.org/packages/dotnet-ef/11.0.0), foi publicada no NuGet.org em 10 de novembro de 2026. Em 28 de dezembro de 2026, a versão estável mais recente era a [11.0.1](https://www.nuget.org/packages/dotnet-ef/11.0.1), lançada em 8 de dezembro. Os dois pacotes incluem apenas `tools/net10.0/any/`. Com a seleção padrão de framework, os SDKs 8 e 9 não encontram uma pasta compatível, então **a instalação pode falhar mesmo sem fixar a versão**.
 
 A mesma coisa acontece uma versão principal acima. Reempacotei uma ferramenta trivial para que sua única pasta fosse `tools/net11.0/any/`, e o SDK 10.0.302 a rejeitou com a mesma mensagem. `dotnet dnx` no SDK 10 imprimiu a forma "Unhandled exception" para o mesmo pacote.
 
@@ -122,15 +124,17 @@ Um SDK do .NET 10 compila projetos `net8.0` e `net9.0` sem nenhuma alteração, 
 
 ### 3. Se você não pode mudar o SDK: fixe uma versão da ferramenta com pasta compatível
 
-Para `dotnet-ef`, qualquer build 10.0.2 ou posterior traz `tools/net8.0/` e instala nos SDKs 8 e 9:
+[Use a mesma versão principal do `dotnet-ef` e dos pacotes de runtime do EF Core do projeto](https://learn.microsoft.com/en-us/ef/core/get-started/overview/install#get-the-net-cli-tools). Escolha um SDK que também consiga compilar o projeto. O [EF Core 10](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/whatsnew) tem como alvo `net10.0`. O [EF Core 11](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-11.0/whatsnew) tem como alvo `net11.0` e exige o SDK do .NET 11 para compilar o projeto, embora a versão 11.0.1 da ferramenta tenha como alvo `net10.0`.
+
+Por exemplo, em um projeto com EF Core 10.0.12, você pode fixar o `dotnet-ef` na versão 10.0.12. A ferramenta inclui apenas `tools/net8.0/any/`.
 
 ```bash
-# SDK 8.0.425 or 9.0.318
+# EF Core 10.0.12
 dotnet tool install --global dotnet-ef --version 10.0.12
 ```
 
 ```json
-// .config/dotnet-tools.json, works with SDK 8, 9 and 10
+// .config/dotnet-tools.json
 {
   "version": 1,
   "isRoot": true,
@@ -196,7 +200,7 @@ A ferramenta de CLI é `dotnet-ef`. Adicione `Microsoft.EntityFrameworkCore.Desi
 
 **A instalação funcionou, mas `dotnet ef` está "not found".** Isso é um problema de `PATH`, não de pacote. Veja [como corrigir "dotnet ef" not found](/pt-br/2023/06/how-to-fix-command-dotnet-ef-not-found/).
 
-**Autores de ferramentas podem evitar isso para os seus usuários.** Use multi-targeting na ferramenta (`<TargetFrameworks>net8.0;net10.0</TargetFrameworks>` com `<PackAsTool>true</PackAsTool>`) para que SDKs mais antigos encontrem uma pasta que consigam executar, como o `dotnet-ef` fez a partir da 10.0.2. Para ferramentas específicas de RID, Andrew Lock documenta um pacote raiz de compromisso que também carrega um build dependente de framework para SDKs antigos. A equipe do SDK concorda que a mensagem não ajuda. [dotnet/sdk#38172](https://github.com/dotnet/sdk/issues/38172) e [dotnet/sdk#51878](https://github.com/dotnet/sdk/issues/51878) continuam abertos até a data desta escrita.
+**Autores de ferramentas podem evitar isso para os seus usuários.** Use multi-targeting na ferramenta (`<TargetFrameworks>net8.0;net10.0</TargetFrameworks>` com `<PackAsTool>true</PackAsTool>`) para que SDKs mais antigos encontrem uma pasta que consigam executar. Para ferramentas específicas de RID, Andrew Lock documenta um pacote raiz de compromisso que também carrega um build dependente de framework para SDKs antigos. A equipe do SDK concorda que a mensagem não ajuda. [dotnet/sdk#38172](https://github.com/dotnet/sdk/issues/38172) e [dotnet/sdk#51878](https://github.com/dotnet/sdk/issues/51878) continuam abertos até a data desta escrita.
 
 ## Relacionados
 
