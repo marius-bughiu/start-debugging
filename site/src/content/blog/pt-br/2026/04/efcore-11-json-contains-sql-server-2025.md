@@ -14,88 +14,108 @@ translatedBy: "claude"
 translationDate: 2026-04-24
 ---
 
-O SQL Server 2025 ganhou uma função nativa [`JSON_CONTAINS`](https://learn.microsoft.com/en-us/sql/t-sql/functions/json-contains-transact-sql), e o EF Core 11 é o release que se conecta a ela. Duas coisas mudam para quem armazena coleções como colunas JSON: `Contains` sobre coleções JSON agora ganha uma tradução direta em vez do antigo join `OPENJSON`, e existe um novo `EF.Functions.JsonContains()` para casos em que você precisa de um path JSON ou um modo de busca específico. O trabalho faz parte do [EF Core 11 Preview 3](https://github.com/dotnet/core/blob/main/release-notes/11.0/preview/preview3/efcore.md).
+Para buscar uma tag em um array JSON, use `b.Tags.Contains("ef-core")`. No nível de compatibilidade 170, o EF Core 11 traduz esse predicado para a função [`JSON_CONTAINS`](https://learn.microsoft.com/en-us/sql/t-sql/functions/json-contains-transact-sql) do SQL Server 2025. Para procurar o número `8` no caminho `$.Rating` de outro documento, use `EF.Functions.JsonContains`.
+
+As notas do [EF Core 11 Preview 3](https://github.com/dotnet/core/blob/main/release-notes/11.0/preview/preview3/efcore.md) anunciaram `EF.Functions.JsonContains`. Os exemplos usam a versão estável 11.0.0 do pacote `Microsoft.EntityFrameworkCore.SqlServer` em um projeto de console do .NET 11 com C# 14, tipos de referência anuláveis e diretivas `using` implícitas habilitados. A API de chamada direta ainda é experimental nessa versão.
 
 ## Optando pelo nível de compatibilidade do SQL Server 2025
 
-A nova tradução só liga quando o provider sabe que está conversando com o SQL Server 2025. Você faz isso via `UseCompatibilityLevel(170)` nas opções do provider:
+Comece o arquivo `Program.cs` com dois contextos para comparar a mesma consulta nos níveis 160 e 170. `UseCompatibilityLevel` indica ao EF qual SQL gerar. O método não se conecta ao servidor nem altera o nível de compatibilidade do banco de dados.
 
 ```csharp
-protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-    => optionsBuilder.UseSqlServer(
-        connectionString,
-        o => o.UseCompatibilityLevel(170));
+// Program.cs
+using Microsoft.EntityFrameworkCore;
+
+static BlogsContext CreateContext(int level)
+{
+    var options = new DbContextOptionsBuilder<BlogsContext>()
+        .UseSqlServer(sql => sql.UseCompatibilityLevel(level))
+        .Options;
+    return new BlogsContext(options);
+}
+
+using var context160 = CreateContext(160);
+using var context170 = CreateContext(170);
 ```
 
-O nível de compatibilidade 170 é o que o SQL Server 2025 reporta; níveis menores continuam usando a tradução antiga, então é seguro deixar de fora até você realmente atualizar o banco.
+`ToQueryString()` gera o SQL offline. Os exemplos dispensam a string de conexão e não executam o SQL.
 
 ## Como o Contains fica agora
 
-Pegue uma forma clássica de "tags como array JSON":
+Salve o modelo e o contexto em `Blog.cs`. `Tags` contém uma lista de strings e `JsonData` armazena um documento JSON separado, como `{"Rating":8}`.
 
 ```csharp
+// Blog.cs
+using Microsoft.EntityFrameworkCore;
+
 public class Blog
 {
     public int Id { get; set; }
     public string Name { get; set; } = "";
     public List<string> Tags { get; set; } = new();
+    public string JsonData { get; set; } = "{}";
 }
 
-modelBuilder.Entity<Blog>()
-    .Property(b => b.Tags)
-    .HasColumnType("json"); // SQL Server 2025 native JSON type
+public sealed class BlogsContext(DbContextOptions<BlogsContext> options)
+    : DbContext(options)
+{
+    public DbSet<Blog> Blogs => Set<Blog>();
+}
 ```
 
-No EF Core 10 ou em um target SQL Server mais antigo, esta query:
+Deixe o EF mapear `Tags` por convenção. Para esse modelo, o EF escolheu `nvarchar(max)` no nível 160 e `json` no nível 170. Com `.Property(b => b.Tags).HasColumnType("json")`, o EF Core 11.0.0 não conseguiu traduzir o predicado a seguir em nenhum dos dois níveis.
+
+Acrescente este código ao final de `Program.cs` e execute `dotnet run`.
 
 ```csharp
-var posts = await context.Blogs
-    .Where(b => b.Tags.Contains("ef-core"))
-    .ToListAsync();
+static IQueryable<Blog> WithTag(BlogsContext context)
+    => context.Blogs.Where(b => b.Tags.Contains("ef-core"));
+
+Console.WriteLine(WithTag(context160).ToQueryString());
+Console.WriteLine(WithTag(context170).ToQueryString());
 ```
 
-devolve a tradução `OPENJSON`, que se lê como uma subquery correlacionada:
+No nível 160, o EF usa `OPENJSON` para ler os elementos do array.
 
 ```sql
+SELECT [b].[Id], [b].[JsonData], [b].[Name], [b].[Tags]
+FROM [Blogs] AS [b]
 WHERE N'ef-core' IN (
     SELECT [t].[value]
     FROM OPENJSON([b].[Tags]) WITH ([value] nvarchar(max) '$') AS [t]
 )
 ```
 
-EF Core 11 contra o nível de compatibilidade 170 emite isso no lugar:
+No nível 170, o EF passa o array e o literal de string Unicode `N'ef-core'` diretamente para `JSON_CONTAINS`.
 
 ```sql
-WHERE JSON_CONTAINS([b].[Tags], 'ef-core') = 1
+SELECT [b].[Id], [b].[JsonData], [b].[Name], [b].[Tags]
+FROM [Blogs] AS [b]
+WHERE JSON_CONTAINS([b].[Tags], N'ef-core') = 1
 ```
 
-A razão de isso importar não é só estética do SQL. `JSON_CONTAINS` é o único predicado no SQL Server 2025 que consegue usar um [índice JSON](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-json-index-transact-sql). Se você tem `CREATE JSON INDEX IX_Tags ON Blogs(Tags)`, o caminho `OPENJSON` nunca o toca, mas a tradução do EF 11 sim.
-
-Tem uma armadilha apontada nas release notes: `JSON_CONTAINS` não trata NULL como o `Contains` do LINQ trata, então o EF só escolhe a nova tradução quando pelo menos um lado é comprovadamente não-anulável (uma constante não nula, ou uma coluna não anulável). Se ambos os lados podem ser null, o EF cai pra `OPENJSON` para preservar o comportamento existente.
+Aqui o EF gera uma chamada com dois argumentos. Na seção *Limitations* da referência de `JSON_CONTAINS`, a Microsoft exige um caminho e, se ele apontar para um array, um curinga. Verifique se a sua versão do SQL Server aceita a chamada com dois argumentos. Só pelo SQL gerado não dá para saber se o otimizador vai usar um [índice JSON](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-json-index-transact-sql).
 
 ## Quando você precisa de um path ou um modo de busca
 
-`Contains` cobre o caso "esse escalar está no array". Para qualquer outra coisa, o EF Core 11 expõe `EF.Functions.JsonContains(container, value, path?, mode?)`. O exemplo clássico é procurar um valor num path específico dentro de um documento JSON estruturado:
+O método recebe o documento, o valor procurado e, opcionalmente, um caminho e um modo de busca. Em C#, ele retorna um `int`, então `== 1` verifica se houve uma correspondência. Aqui a consulta procura o número `8` na propriedade `Rating`.
+
+Acrescente este bloco ao final de `Program.cs`. Na versão 11.0.0, chamar `EF.Functions.JsonContains` causa o erro de compilação `EF9106`. As duas diretivas `#pragma` suprimem o erro apenas para essa consulta. O exemplo de LINQ com `Contains` dispensa essas diretivas.
 
 ```csharp
-public class Blog
-{
-    public int Id { get; set; }
-    public string Name { get; set; } = "";
-    public string JsonData { get; set; } = "{}"; // { "Rating": 8, ... }
-}
-
-var ratedEights = await context.Blogs
-    .Where(b => EF.Functions.JsonContains(b.JsonData, 8, "$.Rating") == 1)
-    .ToListAsync();
+#pragma warning disable EF9106
+var ratedEights = context170.Blogs
+    .Where(b => EF.Functions.JsonContains(b.JsonData, 8, "$.Rating") == 1);
+#pragma warning restore EF9106
+Console.WriteLine(ratedEights.ToQueryString());
 ```
 
-Traduz para:
+Execute `dotnet run` de novo para exibir também a terceira consulta.
 
 ```sql
+SELECT [b].[Id], [b].[JsonData], [b].[Name], [b].[Tags]
+FROM [Blogs] AS [b]
 WHERE JSON_CONTAINS([b].[JsonData], 8, N'$.Rating') = 1
 ```
 
-Você pode usar com colunas string escalares, com tipos complexos mapeados em JSON, e com tipos owned mapeados via `OwnsOne(... b.ToJson())`. A comparação contra `= 1` é load-bearing: `JSON_CONTAINS` retorna um `bit`, e o EF preserva isso para que predicados compostos como `WHERE ... AND JSON_CONTAINS(...) = 1` continuem SARGable contra um índice JSON.
-
-Combine isso com [`EF.Functions.JsonPathExists`](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-11.0/whatsnew) para checagens "essa propriedade existe?" e você cobre a maior parte da superfície de queries de coluna JSON sem descer para SQL cru. A lista completa de mudanças do tradutor do EF Core 11 está no doc [What's New](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-11.0/whatsnew).
+Para verificar se a chave existe independentemente do valor, use [`EF.Functions.JsonPathExists`](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-11.0/whatsnew). As [novidades do EF Core 11](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-11.0/whatsnew) explicam quando o EF recorre a `OPENJSON` se os valores puderem ser nulos.
