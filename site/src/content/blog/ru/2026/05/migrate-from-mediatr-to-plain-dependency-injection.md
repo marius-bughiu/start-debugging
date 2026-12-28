@@ -56,7 +56,7 @@ grep -rn "ISender\|IMediator\|\.Send(\|\.Publish(" src/      # call sites
 ```
 
 - Решите форму замены behaviors *в первую очередь*. Если у вас ноль совпадений `IPipelineBehavior`, это чистая замена найти-и-заменить. Если у вас их несколько, спланируйте, станет ли каждый декоратором, middleware ASP.NET Core или фильтром endpoint.
-- Добавьте Scrutor, если будете использовать декораторы: `dotnet add package Scrutor` (6.x, под лицензией MIT).
+- Если планируете сканировать сборки или использовать декораторы, установите Scrutor (лицензия MIT) командой `dotnet add package Scrutor --version 6.1.0`.
 
 ## Шаги миграции
 
@@ -118,27 +118,27 @@ public async Task<OrderDto> Get(int id, IOrderService orders, CancellationToken 
 
 **Проверьте:** после этого шага `grep -rn "ISender\|IMediator" src/` возвращает только строки, которые вы намеренно ещё не мигрировали. Счётчик должен двигаться к нулю.
 
-3. **Зарегистрируйте сервисы явно.**
+3. **Зарегистрируйте каждый сервис один раз.**
 
-Удалите `AddMediatR(...)`, когда перенесёте оставшиеся обработчики. Явно зарегистрируйте заменяющие интерфейсы и реализации. [Отсутствующая зависимость конструктора](/ru/2026/05/fix-unable-to-resolve-service-for-type-while-attempting-to-activate/) обнаруживается при проверке или разрешении. Проверяйте регистрации в целевой среде. Включите `ValidateOnBuild`, чтобы стандартный провайдер проверял зарегистрированные зависимости конструкторов при построении хоста. Без проверки в Production ошибка может возникнуть лишь при запросе службы. `ValidateScopes` отдельно проверяет время жизни. См. [параметры провайдера ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis?view=aspnetcore-10.0#validatescopes-and-validateonbuild).
+Удалите `AddMediatR(...)`, когда перенесёте оставшиеся обработчики. Выберите один способ регистрации — вызовы `AddScoped` ниже или сканирование с помощью Scrutor. Если совместить оба способа, каждый сервис будет зарегистрирован дважды.
+
+[Отсутствующая зависимость конструктора](/ru/2026/05/fix-unable-to-resolve-service-for-type-while-attempting-to-activate/) обнаруживается при проверке или разрешении. Проверяйте регистрации в целевой среде. Включите `ValidateOnBuild`, чтобы стандартный провайдер проверял зарегистрированные зависимости конструкторов при построении хоста. Без проверки в Production ошибка может возникнуть лишь при запросе службы. `ValidateScopes` отдельно проверяет время жизни. См. [параметры провайдера ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis?view=aspnetcore-10.0#validatescopes-and-validateonbuild).
 
 ```csharp
-// .NET 11, C# 14 - BEFORE
-builder.Services.AddMediatR(cfg =>
-    cfg.RegisterServicesFromAssemblyContaining<GetOrderById>());
-
-// AFTER - explicit, or one Scrutor scan if you prefer convention
+// .NET 11, C# 14 - option A: register both services explicitly
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 ```
 
-Для регистрации по соглашению Scrutor может просмотреть сборку и отобрать классы по имени:
+Вместо обоих вызовов `AddScoped` можно использовать сканирование. Добавьте условие с `&&`, когда определите класс `LoggingOrderService` на шаге 4. Имя этого декоратора тоже заканчивается на `Service`, а его конструктор принимает `IOrderService`. Если зарегистрировать декоратор как реализацию того же интерфейса, может возникнуть циклическая зависимость.
 
 ```csharp
-// .NET 11, C# 14, Scrutor 6.x - register every *Service against its interface
+// .NET 11, C# 14, Scrutor 6.1.0 - option B: scan instead of option A
 builder.Services.Scan(scan => scan
     .FromAssemblyOf<OrderService>()
-    .AddClasses(c => c.Where(t => t.Name.EndsWith("Service")))
+    .AddClasses(c => c.Where(t =>
+        t.Name.EndsWith("Service", StringComparison.Ordinal) &&
+        t != typeof(LoggingOrderService)))
     .AsImplementedInterfaces()
     .WithScopedLifetime());
 ```
@@ -149,10 +149,13 @@ builder.Services.Scan(scan => scan
 
 Это единственный шаг, требующий рассуждения. `IPipelineBehavior<,>` обёртывал каждый запрос в одном месте. У вас есть две честные замены.
 
-Для сквозных задач, которые действительно относятся к отдельному сервису (журналирование, кеширование, повторы), используйте декоратор Scrutor:
+Чтобы записывать обращения к сервису заказов в журнал, вызовите `Decorate` один раз после регистрации выбранным на шаге 3 способом. Scrutor оборачивает уже зарегистрированную реализацию. Повторный вызов `AddScoped` приведёт к двойной регистрации.
 
 ```csharp
-// .NET 11, C# 14, Scrutor 6.x - BEFORE was a generic ValidationBehavior<TRequest,TResponse>
+// Program.cs - after option A or B, before builder.Build()
+builder.Services.Decorate<IOrderService, LoggingOrderService>();
+
+// LoggingOrderService.cs
 public sealed class LoggingOrderService(
     IOrderService inner,
     ILogger<LoggingOrderService> logger) : IOrderService
@@ -163,11 +166,9 @@ public sealed class LoggingOrderService(
         return await inner.GetByIdAsync(orderId, ct);
     }
 }
-
-// Registration: wrap the real implementation
-builder.Services.AddScoped<IOrderService, OrderService>();
-builder.Services.Decorate<IOrderService, LoggingOrderService>();
 ```
+
+В пределах одной области видимости убедитесь, что `GetServices<IOrderService>()` возвращает ровно один сервис, а при одном вызове `GetByIdAsync` идентификатор заказа попадает в журнал ровно один раз.
 
 Для задач, которые на самом деле относятся к HTTP (журналирование запросов, отображение исключений в ProblemDetails, аутентификация), полностью вынесите их из слоя приложения в middleware ASP.NET Core или фильтр endpoint. Behavior, который перехватывал исключения и формировал ответы, относится к тому же месту, что и [глобальный фильтр исключений в ASP.NET Core 11](/ru/2026/04/how-to-add-a-global-exception-filter-in-aspnetcore-11/), а не к декоратору.
 

@@ -56,7 +56,7 @@ grep -rn "ISender\|IMediator\|\.Send(\|\.Publish(" src/      # call sites
 ```
 
 - behavior の置き換え形を*最初に*決めます。`IPipelineBehavior` のヒットがゼロなら、これは純粋な検索置換です。複数ある場合は、それぞれをデコレーター、ASP.NET Core middleware、エンドポイントフィルターのどれにするかを計画します。
-- デコレーターを使うなら Scrutor を追加します: `dotnet add package Scrutor`（6.x、MIT ライセンス）。
+- アセンブリのスキャンやデコレーターを使う場合は、`dotnet add package Scrutor --version 6.1.0` で Scrutor（MIT ライセンス）を追加します。
 
 ## 移行手順
 
@@ -118,27 +118,27 @@ public async Task<OrderDto> Get(int id, IOrderService orders, CancellationToken 
 
 **検証:** この手順の後、`grep -rn "ISender\|IMediator" src/` が返すのは、意図的にまだ移行していない行だけになります。件数はゼロへ向かって進むはずです。
 
-3. **サービスを明示的に登録する。**
+3. **各サービスを 1 回だけ登録する。**
 
-残りのハンドラーを移行したら `AddMediatR(...)` を削除し、置き換えたインターフェイスと実装を明示的に登録します。[コンストラクターの依存関係の不足](/ja/2026/05/fix-unable-to-resolve-service-for-type-while-attempting-to-activate/)は検証時または解決時に報告されます。 デプロイ先の環境で登録を確認します。ホスト構築時に組み込みプロバイダーで登録済みコンストラクターの依存関係を検証したい場合は `ValidateOnBuild` を有効にします。本番設定で検証を無効にすると、不足がサービスの要求時まで見つからない場合があります。`ValidateScopes` は別途ライフタイムを検証します。[ASP.NET Core のプロバイダー設定](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis?view=aspnetcore-10.0#validatescopes-and-validateonbuild)を参照してください。
+残りのハンドラーを移行したら `AddMediatR(...)` を削除します。以下の `AddScoped` による登録と Scrutor によるスキャンのどちらか一方を選んでください。両方を使うと同じサービスが二重に登録されます。
+
+[コンストラクターの依存関係の不足](/ja/2026/05/fix-unable-to-resolve-service-for-type-while-attempting-to-activate/)は検証時または解決時に報告されます。デプロイ先の環境で登録を確認します。ホスト構築時に組み込みプロバイダーで登録済みコンストラクターの依存関係を検証したい場合は `ValidateOnBuild` を有効にします。本番設定で検証を無効にすると、不足がサービスの要求時まで見つからない場合があります。`ValidateScopes` は別途ライフタイムを検証します。[ASP.NET Core のプロバイダー設定](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis?view=aspnetcore-10.0#validatescopes-and-validateonbuild)を参照してください。
 
 ```csharp
-// .NET 11, C# 14 - BEFORE
-builder.Services.AddMediatR(cfg =>
-    cfg.RegisterServicesFromAssemblyContaining<GetOrderById>());
-
-// AFTER - explicit, or one Scrutor scan if you prefer convention
+// .NET 11, C# 14 - option A: register both services explicitly
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 ```
 
-規約による登録を使う場合、Scrutor でアセンブリをスキャンし、クラス名で選択できます。
+スキャンを使う場合は、2 つの `AddScoped` 呼び出しを次のコードに置き換えます。`&&` 以降の条件は、手順 4 で `LoggingOrderService` を定義するときに追加してください。このクラスも名前が `Service` で終わりますが、コンストラクターが `IOrderService` を受け取るため、`IOrderService` の実装として登録すると循環依存が生じることがあります。
 
 ```csharp
-// .NET 11, C# 14, Scrutor 6.x - register every *Service against its interface
+// .NET 11, C# 14, Scrutor 6.1.0 - option B: scan instead of option A
 builder.Services.Scan(scan => scan
     .FromAssemblyOf<OrderService>()
-    .AddClasses(c => c.Where(t => t.Name.EndsWith("Service")))
+    .AddClasses(c => c.Where(t =>
+        t.Name.EndsWith("Service", StringComparison.Ordinal) &&
+        t != typeof(LoggingOrderService)))
     .AsImplementedInterfaces()
     .WithScopedLifetime());
 ```
@@ -149,10 +149,13 @@ builder.Services.Scan(scan => scan
 
 これは判断を要する唯一の手順です。`IPipelineBehavior<,>` はすべてのリクエストを 1 か所で包んでいました。誠実な置き換えは 2 つあります。
 
-純粋にサービスごとの関心事（ログ出力、キャッシュ、リトライ）には、Scrutor のデコレーターを使います。
+注文の取得をログに記録するには、手順 3 で選んだ方法で登録した後に `Decorate` を 1 回だけ呼び出します。Scrutor は登録済みの実装をラップするため、ここで再び `AddScoped` を呼び出すと二重登録になります。
 
 ```csharp
-// .NET 11, C# 14, Scrutor 6.x - BEFORE was a generic ValidationBehavior<TRequest,TResponse>
+// Program.cs - after option A or B, before builder.Build()
+builder.Services.Decorate<IOrderService, LoggingOrderService>();
+
+// LoggingOrderService.cs
 public sealed class LoggingOrderService(
     IOrderService inner,
     ILogger<LoggingOrderService> logger) : IOrderService
@@ -163,11 +166,9 @@ public sealed class LoggingOrderService(
         return await inner.GetByIdAsync(orderId, ct);
     }
 }
-
-// Registration: wrap the real implementation
-builder.Services.AddScoped<IOrderService, OrderService>();
-builder.Services.Decorate<IOrderService, LoggingOrderService>();
 ```
+
+スコープ内で `GetServices<IOrderService>()` が返すサービスが 1 つだけであることと、`GetByIdAsync` を 1 回呼び出すと注文 ID が 1 回だけログに記録されることを確認します。
 
 実は HTTP の関心事である関心事（リクエストのログ出力、例外から ProblemDetails への対応付け、認証）については、アプリケーション層から完全に取り出して ASP.NET Core middleware またはエンドポイントフィルターへ移してください。例外を捕捉してレスポンスを整形していた behavior は、デコレーターではなく [ASP.NET Core 11 のグローバル例外フィルター](/ja/2026/04/how-to-add-a-global-exception-filter-in-aspnetcore-11/) と同じ場所に属します。
 

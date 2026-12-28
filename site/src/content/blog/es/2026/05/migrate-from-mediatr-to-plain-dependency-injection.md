@@ -56,7 +56,7 @@ grep -rn "ISender\|IMediator\|\.Send(\|\.Publish(" src/      # call sites
 ```
 
 - Decide *primero* la forma de reemplazo de los behaviors. Si tienes cero coincidencias de `IPipelineBehavior`, esto es un buscar-y-reemplazar puro. Si tienes varias, planifica si cada una se convierte en un decorador, middleware de ASP.NET Core o un filtro de endpoint.
-- Agrega Scrutor si vas a usar decoradores: `dotnet add package Scrutor` (6.x, licencia MIT).
+- Si vas a escanear ensamblados o usar decoradores, instala Scrutor (licencia MIT) con `dotnet add package Scrutor --version 6.1.0`.
 
 ## Pasos de migración
 
@@ -118,27 +118,27 @@ public async Task<OrderDto> Get(int id, IOrderService orders, CancellationToken 
 
 **Verifica:** tras este paso, `grep -rn "ISender\|IMediator" src/` solo devuelve líneas que deliberadamente aún no has migrado. El conteo debe avanzar hacia cero.
 
-3. **Registra los servicios explícitamente.**
+3. **Registra cada servicio una sola vez.**
 
-Elimina `AddMediatR(...)` cuando hayas convertido sus handlers restantes. Registra explícitamente las interfaces de reemplazo y sus implementaciones. Las [dependencias de constructor ausentes](/es/2026/05/fix-unable-to-resolve-service-for-type-while-attempting-to-activate/) se detectan al validar o resolver. Comprueba los registros en el entorno de despliegue. Activa `ValidateOnBuild` para que el proveedor predeterminado valide los grafos de constructores registrados al construir el host. En producción, sin validación, una dependencia ausente puede fallar al solicitar el servicio. `ValidateScopes` comprueba aparte los ciclos de vida. Consulta las [opciones del proveedor de ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis?view=aspnetcore-10.0#validatescopes-and-validateonbuild).
+Elimina `AddMediatR(...)` cuando hayas convertido los handlers restantes. Elige entre las llamadas a `AddScoped` que aparecen a continuación y el escaneo con Scrutor. Si combinas ambos métodos, registrarás los mismos servicios dos veces.
+
+Las [dependencias de constructor ausentes](/es/2026/05/fix-unable-to-resolve-service-for-type-while-attempting-to-activate/) se detectan al validar o resolver. Comprueba los registros en el entorno de despliegue. Activa `ValidateOnBuild` para que el proveedor predeterminado valide los grafos de constructores registrados al construir el host. En producción, sin validación, una dependencia ausente puede fallar al solicitar el servicio. `ValidateScopes` comprueba aparte los ciclos de vida. Consulta las [opciones del proveedor de ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis?view=aspnetcore-10.0#validatescopes-and-validateonbuild).
 
 ```csharp
-// .NET 11, C# 14 - BEFORE
-builder.Services.AddMediatR(cfg =>
-    cfg.RegisterServicesFromAssemblyContaining<GetOrderById>());
-
-// AFTER - explicit, or one Scrutor scan if you prefer convention
+// .NET 11, C# 14 - option A: register both services explicitly
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 ```
 
-Si prefieres registrar por convención, Scrutor puede escanear un ensamblado y seleccionar nombres de clase:
+Como alternativa, sustituye ambas llamadas a `AddScoped` por este escaneo. Añade la condición con `&&` cuando definas `LoggingOrderService` en el paso 4. Su nombre también termina en `Service`, pero su constructor recibe un `IOrderService`. Registrarlo como implementación de esa misma interfaz puede crear una dependencia circular.
 
 ```csharp
-// .NET 11, C# 14, Scrutor 6.x - register every *Service against its interface
+// .NET 11, C# 14, Scrutor 6.1.0 - option B: scan instead of option A
 builder.Services.Scan(scan => scan
     .FromAssemblyOf<OrderService>()
-    .AddClasses(c => c.Where(t => t.Name.EndsWith("Service")))
+    .AddClasses(c => c.Where(t =>
+        t.Name.EndsWith("Service", StringComparison.Ordinal) &&
+        t != typeof(LoggingOrderService)))
     .AsImplementedInterfaces()
     .WithScopedLifetime());
 ```
@@ -149,10 +149,13 @@ En una prueba de .NET 10, habilitar explícitamente `ValidateOnBuild` produjo un
 
 Este es el único paso que requiere criterio. Un `IPipelineBehavior<,>` envolvía cada solicitud en un único lugar. Tienes dos reemplazos honestos.
 
-Para concerns que son genuinamente por servicio (logging, caché, reintentos), usa un decorador de Scrutor:
+Para registrar en el log las consultas de pedidos, llama a `Decorate` una sola vez después de la opción elegida en el paso 3. Scrutor envuelve la implementación ya registrada. Otra llamada a `AddScoped` duplicaría el registro.
 
 ```csharp
-// .NET 11, C# 14, Scrutor 6.x - BEFORE was a generic ValidationBehavior<TRequest,TResponse>
+// Program.cs - after option A or B, before builder.Build()
+builder.Services.Decorate<IOrderService, LoggingOrderService>();
+
+// LoggingOrderService.cs
 public sealed class LoggingOrderService(
     IOrderService inner,
     ILogger<LoggingOrderService> logger) : IOrderService
@@ -163,11 +166,9 @@ public sealed class LoggingOrderService(
         return await inner.GetByIdAsync(orderId, ct);
     }
 }
-
-// Registration: wrap the real implementation
-builder.Services.AddScoped<IOrderService, OrderService>();
-builder.Services.Decorate<IOrderService, LoggingOrderService>();
 ```
+
+Comprueba dentro de un ámbito que `GetServices<IOrderService>()` devuelve un solo servicio y que una llamada a `GetByIdAsync` escribe el identificador del pedido una sola vez en el log.
 
 Para concerns que en realidad son concerns de HTTP (logging de solicitudes, mapeo de excepciones a ProblemDetails, autenticación), sácalos por completo de la capa de aplicación hacia middleware de ASP.NET Core o un filtro de endpoint. Un behavior que capturaba excepciones y daba forma a las respuestas pertenece al mismo lugar que [un filtro de excepciones global en ASP.NET Core 11](/es/2026/04/how-to-add-a-global-exception-filter-in-aspnetcore-11/), no a un decorador.
 

@@ -52,7 +52,7 @@ grep -rn "ISender\|IMediator\|\.Send(\|\.Publish(" src/      # call sites
 ```
 
 - Decide the replacement shape for behaviors *first*. If you have zero `IPipelineBehavior` hits, this is a pure find-and-replace. If you have several, plan whether each becomes a decorator, ASP.NET Core middleware, or an endpoint filter.
-- Add Scrutor if you will use decorators: `dotnet add package Scrutor` (6.x, MIT licensed).
+- For scanning or decoration, install Scrutor (MIT licensed) with `dotnet add package Scrutor --version 6.1.0`.
 
 ## Migration steps
 
@@ -114,27 +114,27 @@ public async Task<OrderDto> Get(int id, IOrderService orders, CancellationToken 
 
 **Verify:** after this step, `grep -rn "ISender\|IMediator" src/` returns only lines you have deliberately not migrated yet. The count should march toward zero.
 
-3. **Register the services explicitly.**
+3. **Register each service once.**
 
-Remove `AddMediatR(...)` after converting its remaining handlers. Register the replacement interfaces and implementations explicitly. [Missing constructor dependencies](/2026/05/fix-unable-to-resolve-service-for-type-while-attempting-to-activate/) are reported during validation or resolution. Check registration in the environment you deploy. Enable `ValidateOnBuild` when you want the default provider to check registered constructor graphs while building the host. A production configuration with validation disabled can defer a missing dependency until the service is requested. `ValidateScopes` checks lifetime usage separately. See the [ASP.NET Core provider settings](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis?view=aspnetcore-10.0#validatescopes-and-validateonbuild).
+Remove `AddMediatR(...)` after converting its remaining handlers. Choose either the `AddScoped` calls below or the Scrutor scan. Combining them registers the same services twice.
+
+[Missing constructor dependencies](/2026/05/fix-unable-to-resolve-service-for-type-while-attempting-to-activate/) are reported during validation or resolution. Check registration in the environment you deploy. Enable `ValidateOnBuild` when you want the default provider to check registered constructor graphs while building the host. A production configuration with validation disabled can defer a missing dependency until the service is requested. `ValidateScopes` checks lifetime usage separately. See the [ASP.NET Core provider settings](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis?view=aspnetcore-10.0#validatescopes-and-validateonbuild).
 
 ```csharp
-// .NET 11, C# 14 - BEFORE
-builder.Services.AddMediatR(cfg =>
-    cfg.RegisterServicesFromAssemblyContaining<GetOrderById>());
-
-// AFTER - explicit, or one Scrutor scan if you prefer convention
+// .NET 11, C# 14 - option A: register both services explicitly
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 ```
 
-If you prefer convention-based registration, Scrutor can scan an assembly and match class names:
+Use this scan in place of both `AddScoped` calls. Add the `&&` condition when you define `LoggingOrderService` in step 4. Its name also ends in `Service`, but its constructor needs an `IOrderService`. Registering the decorator as an implementation of that interface can create a circular dependency.
 
 ```csharp
-// .NET 11, C# 14, Scrutor 6.x - register every *Service against its interface
+// .NET 11, C# 14, Scrutor 6.1.0 - option B: scan instead of option A
 builder.Services.Scan(scan => scan
     .FromAssemblyOf<OrderService>()
-    .AddClasses(c => c.Where(t => t.Name.EndsWith("Service")))
+    .AddClasses(c => c.Where(t =>
+        t.Name.EndsWith("Service", StringComparison.Ordinal) &&
+        t != typeof(LoggingOrderService)))
     .AsImplementedInterfaces()
     .WithScopedLifetime());
 ```
@@ -145,10 +145,13 @@ In a .NET 10 fixture, explicitly enabling `ValidateOnBuild` failed during host b
 
 This is the only step that needs judgment. A `IPipelineBehavior<,>` wrapped every request in one place. You have two honest replacements.
 
-For concerns that are genuinely per-service (logging, caching, retries), use a Scrutor decorator:
+To log order lookups, call `Decorate` once after the registration you chose in step 3. Scrutor wraps the existing service. Another `AddScoped` would register it twice.
 
 ```csharp
-// .NET 11, C# 14, Scrutor 6.x - BEFORE was a generic ValidationBehavior<TRequest,TResponse>
+// Program.cs - after option A or B, before builder.Build()
+builder.Services.Decorate<IOrderService, LoggingOrderService>();
+
+// LoggingOrderService.cs
 public sealed class LoggingOrderService(
     IOrderService inner,
     ILogger<LoggingOrderService> logger) : IOrderService
@@ -159,11 +162,9 @@ public sealed class LoggingOrderService(
         return await inner.GetByIdAsync(orderId, ct);
     }
 }
-
-// Registration: wrap the real implementation
-builder.Services.AddScoped<IOrderService, OrderService>();
-builder.Services.Decorate<IOrderService, LoggingOrderService>();
 ```
+
+In a scope, check that `GetServices<IOrderService>()` returns one service and that one call to `GetByIdAsync` logs the order ID once.
 
 For concerns that are really HTTP concerns (request logging, exception-to-ProblemDetails mapping, auth), move them out of the application layer entirely into ASP.NET Core middleware or an endpoint filter. A behavior that caught exceptions and shaped responses belongs in the same place as [a global exception filter in ASP.NET Core 11](/2026/04/how-to-add-a-global-exception-filter-in-aspnetcore-11/), not in a decorator.
 
