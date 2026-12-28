@@ -1,8 +1,8 @@
 ---
-title: "Qual a diferença entre um MegaByte (MB) e um MebiByte (MiB)?"
-description: "Conheça a diferença entre megabytes (MB) e mebibytes (MiB), por que 1 MB equivale a 1000 KB (não 1024) e como diferentes sistemas operacionais lidam com essas unidades."
+title: "Qual é a diferença entre um megabyte (MB) e um mebibyte (MiB)?"
+description: "1 MB equivale a 1.000.000 bytes e 1 MiB a 1.048.576 bytes. Converta nos dois sentidos, confira um limite de 10 MB e conte os bytes em UTF-8 com C#."
 pubDate: 2020-08-07
-updatedDate: 2023-10-28
+updatedDate: 2026-12-28
 tags:
   - "technology"
 lang: "pt-br"
@@ -10,48 +10,55 @@ translationOf: "2020/08/mib-vs-mb"
 translatedBy: "claude"
 translationDate: 2026-05-01
 ---
-Se você aprendeu que 1 MB = 1024 KB, aprendeu errado. 1 MB na verdade equivale a 1000 KB, enquanto 1 MiB = 1024 KiB. O prefixo "mebi" em MebiByte (MiB) significa _mega_ e _binário_, indicando que se trata de uma potência de 2; daí valores como 32, 64, 128, 256, 512, 1024, 2048 e assim por diante.
+**1 MB (megabyte) equivale a 1.000.000 bytes e 1 MiB (mebibyte) a 1.048.576 bytes.** Em 1 MiB cabem 48.576 bytes a mais do que em 1 MB, uma diferença de cerca de 4,86%.
 
-O megabyte (MB), por outro lado, é sempre uma potência de 10, então temos 1 KB = 1000 bytes, 1 MB = 1000 KB e 1 GB = 1000 MB.
+O [megabyte](/pt-br/2023/08/what-does-megabyte-mean/) usa o prefixo decimal *mega* (10⁶). O prefixo binário *mebi* significa 2²⁰. A mesma [distinção entre prefixos decimais e binários](https://physics.nist.gov/cuu/Units/binary.html) vale para o quilobyte (kB) e o kibibyte (KiB).
 
-## Diferenças entre sistemas operacionais
+| Decimal | Binário |
+| --- | --- |
+| 1 kB = 1.000 B | 1 KiB = 1.024 B |
+| 1 MB = 1.000 kB | 1 MiB = 1.024 KiB |
 
-Quase cada sistema operacional lida com essas unidades de forma diferente, e o Windows é o mais peculiar. Na verdade ele calcula tudo em mebibytes e depois adiciona KB/MB/GB no final, dizendo basicamente que é megabyte. Assim, um arquivo de 1024 bytes é mostrado como 1.00 KB, quando na realidade é 1.00 KiB ou 1.024 KB.
+O **B** maiúsculo indica bytes. Cada byte tem oito bits, então 1 MB equivale a 8 megabits (8 Mbit).
 
-Você mesmo pode testar criando um arquivo TXT com 1000 caracteres (1 caractere = 1 byte) e verificando as informações do arquivo.
+## Como converter de MB para MiB e de MiB para MB
 
-![MegaByte vs. MebiByte - Windows mostrando 1024 bytes como 1 KB em vez de 1 KiB ou 1.024 KB](/wp-content/uploads/2020/08/image-2.png)
+**1 MiB = 1,048576 MB** exatamente. No sentido inverso, **1 MB ≈ 0,953674 MiB**.
 
-Windows mostrando 1024 bytes como 1 KB em vez de 1 KiB ou 1.024 KB
+- **De MB para MiB** – Divida por 1,048576. Por exemplo, 10 MB = 10.000.000 bytes. Divida essa quantidade de bytes por 1.048.576 para obter cerca de **9,54 MiB**.
+- **De MiB para MB** – Multiplique por 1,048576. Um arquivo de 10 MiB contém 10 × 1.048.576 = 10.485.760 bytes, exatamente **10,48576 MB**.
 
-Esse tipo de exibição leva a todo tipo de confusão; os usuários costumam se sentir enganados ao comprar um HD de 256 GB e ver no Windows 238 GB (quando na verdade é 238 GiB, equivalentes a 256 GB).
+Imagine que um formulário aceite arquivos de até **10 MB (10.000.000 bytes)**. O arquivo de 10 MiB ultrapassa o limite em **485.760 bytes**. Compare os valores exatos em bytes antes de arredondar para exibição. Com duas casas decimais, até um arquivo de 10.000.001 bytes aparece como 10,00 MB.
 
-Outros sistemas operacionais que adotam essa definição em potências de 10 são macOS, iOS, Ubuntu e Debian. Esse jeito de medir memória também é coerente com os demais usos dos prefixos SI na computação, como velocidades de clock de CPU ou medidas de desempenho.
+## Como contar 1.000 e 1.024 bytes em C#
 
-Observação: o macOS media memória em unidades de potências de 2 antes do Mac OS X 10.6 Snow Leopard, quando a Apple migrou para unidades baseadas em potências de 10. O mesmo se aplica a partir do iOS 11.
+Use este código como conteúdo de `Program.cs` em um novo projeto de console do .NET e execute `dotnet run`. [GetByteCount](https://learn.microsoft.com/en-us/dotnet/api/system.text.encoding.getbytecount?view=net-10.0) calcula em memória quantos bytes são necessários para codificar cada string. O exemplo só escreve no console.
 
-## Lidando com definições conflitantes
+```csharp
+using System;
+using System.Text;
 
-O mebibyte foi criado para substituir o megabyte por entrar em conflito com a definição do prefixo "mega" no Sistema Internacional de Unidades (SI). Mas, apesar de ter sido estabelecido pela International Electrotechnical Commission (IEC) em 1998 e aceito por todas as principais organizações de padrões, ele não é amplamente reconhecido pela indústria nem pela mídia.
+void Show(char c, int n)
+{
+    string s = new(c, n);
+    int size = Encoding.UTF8
+        .GetByteCount(s);
+    Console.WriteLine(size);
+}
 
-Os prefixos da IEC fazem parte do Sistema Internacional de Quantidades, e a IEC especificou ainda que o kilobyte deve ser usado apenas para se referir a 1000 bytes. Essa é a definição moderna atual do kilobyte.
+Show('A', 1000); // 1000
+Show('A', 1024); // 1024
+Show('é', 1000); // 2000
+```
 
-## Comparação de unidades decimais e binárias
+Em UTF-8, cada letra `A` do conjunto ASCII ocupa um byte. Com 1.000 repetições você obtém 1 kB e com 1.024, 1 KiB. Cada `é` (U+00E9) ocupa dois bytes, então 1.000 repetições ocupam 2.000 bytes. No .NET, `string.Length` conta unidades de código UTF-16 e retorna 1.000 tanto para a primeira string quanto para a última.
 
-Por fim, deixo você com uma tabela contendo todos os nomes das diferentes unidades de medida, múltiplos de bytes. Uma observação: os prefixos ronna- e quetta- foram adotados recentemente, em 2022, pelo Bureau Internacional de Pesos e Medidas (BIPM), mas apenas para as unidades em potências de 10. As contrapartes binárias foram apresentadas em um documento de consulta, mas ainda não foram adotadas pela IEC ou pela ISO.
+As strings não contêm quebra de linha nem marca de ordem de bytes (BOM). Se o editor inserir uma quebra de linha no fim do arquivo, em UTF-8 ela acrescenta um byte para LF ou dois para CRLF. A BOM do UTF-8 acrescenta três bytes.
 
-| Valor decimal | Métrico | Valor binário | IEC | Memória |
-| --- | --- | --- | --- | --- |
-| 1 | B byte | 1 | B byte | B byte |
-| 1000 | kB kilobyte | 1024 | KiB kibibyte | kB kilobyte |
-| 1000^2 | MB megabyte | 1024^2 | MiB mebibyte | MB megabyte |
-| 1000^3 | GB gigabyte | 1024^3 | GiB gibibyte | GB gigabyte |
-| 1000^4 | TB terabyte | 1024^4 | TiB tebibyte | TB terabyte |
-| 1000^5 | PB petabyte | 1024^5 | PiB pebibyte | |
-| 1000^6 | EB exabyte | 1024^6 | EiB exbibyte | |
-| 1000^7 | ZB zettabyte | 1024^7 | ZiB zebibyte | |
-| 1000^8 | YB yottabyte | 1024^8 | YiB yobibyte | |
-| 1000^9 | RB ronnabyte | | | |
-| 1000^10 | QB quettabyte | | | |
+## Por que a captura de tela mostra 1.00 KB?
 
-*Múltiplos de bytes em decimal e binário*
+![Propriedades do arquivo no Windows com 1.00 KB (1.024 bytes) em Size e 4.00 KB (4.096 bytes) em Size on disk](/wp-content/uploads/2020/08/image-2.png)
+
+Nesta janela do Windows, **Size** indica o tamanho lógico do arquivo. Aqui, `1.00 KB` representa 1.024 bytes, exatamente 1 KiB ou 1,024 kB. Se a unidade exibida por uma ferramenta deixar dúvida, confira a quantidade de bytes entre parênteses.
+
+**Size on disk** mostra os 4.096 bytes (4 KiB) alocados para esse arquivo. O sistema de arquivos pode reservar blocos inteiros. O espaço que sobra não faz parte do conteúdo enviado.
