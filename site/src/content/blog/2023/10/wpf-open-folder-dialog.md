@@ -2,7 +2,7 @@
 title: "WPF Open / Select Folder Dialog (.NET 8 OpenFolderDialog)"
 description: "Use the new .NET 8 `OpenFolderDialog` in WPF to let users open and select one or multiple folders. Replaces the old WinForms FolderBrowserDialog hack."
 pubDate: 2023-10-09
-updatedDate: 2023-11-05
+updatedDate: 2026-12-28
 tags:
   - "dotnet"
   - "dotnet-8"
@@ -10,7 +10,7 @@ tags:
 ---
 .NET 8 introduces a new `OpenFolderDialog` to Windows Presentation Foundation (WPF). This enables application users to browse and select one or multiple folders.
 
-Usage is simple: create a new `OpenFolderDialog`, provide a `Title`, and an `InitialDirectory`. And if you want to allow your users to select multiple folders, set `Multiselect` to `true`. Next, a simple `ShowDialog()` call will have your dialog displayed.
+Add `using Microsoft.Win32;` for `OpenFolderDialog` and `using System;` for `Environment` at the top of your code-behind file. Paste this code into a WPF button’s `Click` handler.
 
 ```cs
 var dialog = new OpenFolderDialog()
@@ -20,14 +20,16 @@ var dialog = new OpenFolderDialog()
     Multiselect = true
 };
 
-string folderName = "";
-if (dialog.ShowDialog() == true)
+if (dialog.ShowDialog() != true)
 {
-    folderName = dialog.FolderName;
+    return;
 }
+
+string[] paths = dialog.FolderNames;
+System.Windows.MessageBox.Show(string.Join(Environment.NewLine, paths));
 ```
 
-Like with any dialog, if the user clicks the **Select Folder** button, `ShowDialog()` will return `true`, otherwise, it will return `false`.
+If the user clicks **Cancel**, the handler returns without reading the selection. When the user clicks **Select Folder**, `ShowDialog()` returns `true` and the message box shows one path per line.
 
 When different features in your app use separate folder pickers, [give each dialog a stable ClientGuid](/2023/10/wpf-individual-dialog-states-using-clientguid/) to keep their remembered folders and window state independent.
 
@@ -35,16 +37,16 @@ The open folder dialog uses Windows Explorer for browsing and selecting the fold
 
 [![WPF open folder dialog on Windows 11.](/wp-content/uploads/2023/10/image-1.png)](/wp-content/uploads/2023/10/image-1.png)
 
-In terms of output, you’ve got several properties you can use to get the user selected folders. For single selection:
+To let the user pick just one folder, set `Multiselect` to `false` (the default). `FolderName` gives you the full path and `SafeFolderName` gives you just the folder name.
 
-```cs
-dialog.FolderName -> "C:\Users\test\OneDrive\Documents\Fiddler2"
+```text
+dialog.FolderName -> "C:\Demo\Fiddler2"
 dialog.SafeFolderName -> "Fiddler2"
 ```
 
-In case of multiple select, you can use:
+Set `Multiselect` to `true` to let the user select several folders. `FolderName` still returns only the first path. Use [`FolderNames`](https://github.com/dotnet/wpf/blob/v8.0.0/src/Microsoft.DotNet.Wpf/src/PresentationFramework/Microsoft/Win32/OpenFolderDialog.cs#L152-L192) for all the paths and `SafeFolderNames` for the names alone.
 
-```cs
-dialog.FolderNames -> [ "C:\Users\test\OneDrive\Documents\Fiddler2", "C:\Users\mariu\OneDrive\Documents\Graphics" ]
+```text
+dialog.FolderNames -> [ "C:\Demo\Fiddler2", "C:\Demo\Graphics" ]
 dialog.SafeFolderNames -> [ "Fiddler2", "Graphics" ]
 ```

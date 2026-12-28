@@ -2,7 +2,7 @@
 title: "WPF Open / Select Folder Dialog (OpenFolderDialog do .NET 8)"
 description: "Use o novo `OpenFolderDialog` do .NET 8 no WPF para deixar os usuários abrirem e selecionarem uma ou várias pastas. Substitui o antigo workaround com FolderBrowserDialog do WinForms."
 pubDate: 2023-10-09
-updatedDate: 2023-11-05
+updatedDate: 2026-12-28
 tags:
   - "dotnet"
   - "dotnet-8"
@@ -14,7 +14,7 @@ translationDate: 2026-05-01
 ---
 O .NET 8 traz um novo `OpenFolderDialog` para o Windows Presentation Foundation (WPF). Com isso, os usuários da aplicação podem navegar e selecionar uma ou várias pastas.
 
-O uso é simples: crie um novo `OpenFolderDialog`, informe um `Title` e um `InitialDirectory`. Se quiser permitir que seus usuários selecionem várias pastas, defina `Multiselect` como `true`. Em seguida, uma simples chamada a `ShowDialog()` exibe o dialog.
+No início do arquivo `.xaml.cs`, adicione `using Microsoft.Win32;` para usar `OpenFolderDialog` e `using System;` para usar `Environment`. Cole este código no manipulador do evento `Click` de um botão do WPF.
 
 ```cs
 var dialog = new OpenFolderDialog()
@@ -24,29 +24,31 @@ var dialog = new OpenFolderDialog()
     Multiselect = true
 };
 
-string folderName = "";
-if (dialog.ShowDialog() == true)
+if (dialog.ShowDialog() != true)
 {
-    folderName = dialog.FolderName;
+    return;
 }
+
+string[] paths = dialog.FolderNames;
+System.Windows.MessageBox.Show(string.Join(Environment.NewLine, paths));
 ```
 
-Como em qualquer dialog, se o usuário clicar no botão **Select Folder**, `ShowDialog()` retorna `true`; caso contrário, retorna `false`.
+Se o usuário clicar em **Cancelar**, o manipulador termina sem ler a seleção. Quando o usuário confirma a seleção, `ShowDialog()` retorna `true` e a caixa de mensagem exibe um caminho por linha.
 
 O dialog de abrir pasta usa o Windows Explorer para navegar e selecionar as pastas, assim como o `OpenFileDialog`. Por isso, o dialog tem uma aparência diferente dependendo do seu sistema operacional. No Windows 11, fica parecido com isto:
 
 [![WPF open folder dialog on Windows 11.](/wp-content/uploads/2023/10/image-1.png)](/wp-content/uploads/2023/10/image-1.png)
 
-Em termos de saída, você tem várias propriedades para obter as pastas selecionadas pelo usuário. Para seleção única:
+Para permitir a seleção de uma única pasta, deixe `Multiselect` com o valor padrão, `false`. `FolderName` retorna o caminho completo e `SafeFolderName` retorna apenas o nome da pasta.
 
-```cs
-dialog.FolderName -> "C:\Users\test\OneDrive\Documents\Fiddler2"
+```text
+dialog.FolderName -> "C:\Demo\Fiddler2"
 dialog.SafeFolderName -> "Fiddler2"
 ```
 
-No caso de seleção múltipla, dá para usar:
+Com `Multiselect = true`, o usuário pode selecionar várias pastas. Mesmo assim, `FolderName` só retorna o primeiro caminho. Use [`FolderNames`](https://github.com/dotnet/wpf/blob/v8.0.0/src/Microsoft.DotNet.Wpf/src/PresentationFramework/Microsoft/Win32/OpenFolderDialog.cs#L152-L192) para obter todos os caminhos e `SafeFolderNames` se precisar apenas dos nomes.
 
-```cs
-dialog.FolderNames -> [ "C:\Users\test\OneDrive\Documents\Fiddler2", "C:\Users\mariu\OneDrive\Documents\Graphics" ]
+```text
+dialog.FolderNames -> [ "C:\Demo\Fiddler2", "C:\Demo\Graphics" ]
 dialog.SafeFolderNames -> [ "Fiddler2", "Graphics" ]
 ```
