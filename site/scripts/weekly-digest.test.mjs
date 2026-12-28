@@ -100,10 +100,22 @@ test("one creation across modes, then a later ISO week can send the same posts",
   assert.equal(delivery.data.status, "about_to_send");
 });
 
-test("lost log: draft, sent and renamed digest on page two suppress creation", async (t) => {
+test("after log loss, versioned reads find a draft on page two that a legacy key would hide", async (t) => {
+  const f = await fixture(t);
+  assert.equal((await f.run()).code, 0);
+  const draft = { id: (await f.read())[week].id, status: "draft", subject };
+  await fs.unlink(f.log);
+
+  const result = await f.run({ pages: [first, { ...page(draft), count: 2 }] }, send);
+  assert.equal(result.code, 0);
+  assert.match(result.stdout, /already has/);
+  assert.deepEqual(await f.methods(), ["GET", "POST", "GET", "GET"]);
+  assert.deepEqual(await fs.readdir(f.tasks), []);
+});
+
+test("lost log: sent and renamed digests on page two suppress creation", async (t) => {
   const f = await fixture(t);
   for (const match of [
-    { id: "a", status: "draft", subject },
     { id: "b", status: "sent", subject },
     { id: "c", status: "scheduled", subject: "Edited", metadata: { start_debugging_week: week } },
   ]) {
@@ -111,7 +123,7 @@ test("lost log: draft, sent and renamed digest on page two suppress creation", a
     assert.equal(result.code, 0);
     assert.match(result.stdout, /already has/);
   }
-  assert.deepEqual(await f.methods(), Array(6).fill("GET"));
+  assert.deepEqual(await f.methods(), Array(4).fill("GET"));
   assert.deepEqual(await fs.readdir(f.tasks), []);
 });
 
@@ -125,6 +137,26 @@ test("history errors, unsafe pagination and incomplete results fail closed", asy
   ]) stopped(await f.run({ pages }));
   assert.ok((await f.methods()).every(m => m === "GET"));
   assert.deepEqual(await fs.readdir(f.tasks), []);
+});
+
+test("first-send confirmation rejection keeps the reservation and blocks both modes", async (t) => {
+  const f = await fixture(t);
+  const result = await f.run({ post: "sending_requires_confirmation" }, send);
+  stopped(result);
+  assert.match(result.stderr, /Buttondown POST HTTP 400/);
+  assert.doesNotMatch(result.stdout + result.stderr, /sending_requires_confirmation|Authorization|Sample/);
+  assert.equal((await f.calls())[1].data.status, "about_to_send");
+  const reservation = await f.read();
+  assert.deepEqual(reservation, {
+    [week]: { pending: true, at: new Date(now).toISOString(), send: true, slugs: ["a", "b", "c"] },
+  });
+  for (const args of [send, apply]) {
+    const retry = await f.run({}, args);
+    stopped(retry);
+    assert.match(retry.stderr, /Unresolved attempt/);
+    assert.deepEqual(await f.read(), reservation);
+  }
+  assert.deepEqual(await f.methods(), ["GET", "POST"]);
 });
 
 test("ambiguous POST and abrupt exit leave a reservation, including for a different mode", async (t) => {

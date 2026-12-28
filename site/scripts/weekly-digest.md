@@ -6,9 +6,17 @@ To exercise the CLI offline, run `node --test scripts/weekly-digest.test.mjs` fr
 
 ## What blocks creation
 
+Every page of `GET /v1/emails` uses `X-API-Version: 2026-11-10`. [Buttondown changed the default filter on 2025-06-01](https://docs.buttondown.com/api-versioning). A key pinned to an earlier version can return only sent and in-flight emails, with a matching count that silently omits drafts. After local log loss, that omission could allow a second digest for the same week.
+
 - Only a missing `tasks/weekly-digest-log.json` starts with empty local history. Unreadable or invalid logs stop the command. An existing completed entry skips the week. A pending attempt stops it, including a change from draft to send.
 - With no local entry, apply checks the unfiltered email list for the exact subject `Start Debugging weekly - YYYY-Www` or the new `metadata.start_debugging_week` marker, regardless of status. A match skips creation without fabricating a local receipt. An error, redirect, invalid result, duplicate ID or incomplete scan stops creation. To proceed requires a stable total, distinct IDs, consecutive canonical `?page=N` links and a final null `next` within 100 pages. The [public schema](https://github.com/buttondown/openapi/blob/main/openapi.json) informed the fixtures. Live account permissions, list visibility and metadata round trips are unverified.
 - The script exclusively creates `tasks/weekly-digest-log.json.tmp`, rereads the log, checks the expected entry, flushes the replacement file and renames it over the log. This reserves the week **before** the single POST. Only HTTP 201 with an ID, matching subject and week marker, and a compatible status can complete the reservation. An interruption after reservation, ambiguous result or failed final write leaves the week pending. The completed entry's `sent` flag records whether immediate sending was requested. It cannot confirm delivery.
+
+## First-send confirmation
+
+The create POST keeps the API key's default version. [Buttondown documents a first-use check](https://docs.buttondown.com/api-emails-create) for `about_to_send` on API versions from `2026-04-01` onward. A key's first send can be rejected with `sending_requires_confirmation`. The CLI never sets `X-Buttondown-Live-Dangerously`, confirms automatically or retries. Treat `--apply --send` as a real send even on first use.
+
+On rejection the CLI reports the HTTP status without printing the response body or headers. It exits unsuccessfully and leaves the week's reservation pending, blocking both draft and send attempts while the log is present. Stop and follow the recovery steps below, even if a runner lost the log. Only the owner can decide whether to proceed after reconciling the attempt. If a draft exists, review it manually in Buttondown.
 
 ## Local recovery
 

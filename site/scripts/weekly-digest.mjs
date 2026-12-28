@@ -238,6 +238,8 @@ async function request(url, method, data) {
     headers: {
       Authorization: `Token ${process.env.BUTTONDOWN_API_KEY}`,
       "Content-Type": "application/json",
+      // Older key defaults can hide drafts. Pin every history page, leaving POST on the key's version.
+      ...(method === "GET" ? { "X-API-Version": "2026-11-10" } : {}),
     },
     body: JSON.stringify(data),
   }).catch(() => { throw new Error(`Buttondown ${method} failed.`); });
