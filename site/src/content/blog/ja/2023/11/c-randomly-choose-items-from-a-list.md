@@ -11,55 +11,30 @@ translationOf: "2023/11/c-randomly-choose-items-from-a-list"
 translatedBy: "claude"
 translationDate: 2026-05-01
 ---
-C# では、.NET 8 で導入された `Random.GetItems` を使ってリストからランダムに項目を選択できます。
+.NET 8 の [`Random.GetItems`](https://learn.microsoft.com/en-us/dotnet/api/system.random.getitems?view=net-8.0) には、候補を配列または `ReadOnlySpan<T>` で渡します。`List<string>` の場合は、`ToArray()` を 1 回呼び出して、できた配列を使い回せます。配列が空だと `ArgumentException` が発生します。
 
 ```cs
-public T[] GetItems<T>(T[] choices, int length)
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+var fruits = new List<string> { "apple", "banana", "orange", "kiwi" };
+string[] choices = fruits.ToArray();
+
+string[] pair = Random.Shared.GetItems(choices, 2);
+Console.WriteLine(string.Join(", ", pair));
 ```
 
-このメソッドは 2 つのパラメーターを受け取ります。
+`2` は戻り値の配列の長さです。2 回とも同じインデックスが選ばれることがあるので、`kiwi, kiwi` と表示されることもあります。
 
--   `choices` -- 選択候補となる項目のリスト / 可能性のリスト。
--   `length` -- 選び取る項目の数。
-
-このメソッドについて、重要な点が 2 つあります。
-
--   結果のリストには重複が含まれる可能性があり、ユニークな選択のリストではありません。
--   このため、`length` パラメーターは候補リストの長さより大きくすることができます。
-
-これを踏まえて、いくつか例を見てみましょう。次の選択肢の配列を仮定します。
+4 種類の果物から 10 回選ぶと、少なくとも 1 つの名前が必ず重複します。
 
 ```cs
-string[] fruits =
-[
-    "apple",
-    "banana",
-    "orange",
-    "kiwi"
-];
+string[] ten = Random.Shared.GetItems(choices, 10);
+bool hasDuplicates = ten.Distinct().Count() < ten.Length;
+Console.WriteLine(hasDuplicates);
 ```
 
-そのリストから 2 つのフルーツをランダムに選択するには、単に次のように呼び出します。
+最後の行では必ず `True` が表示されます。`Distinct()` で同じ名前を 1 つにまとめると、残る名前は最大でも 4 つです。
 
-```cs
-var chosen = Random.Shared.GetItems(fruits, 2);
-```
-
-先ほど述べたように、選ばれる 2 つのフルーツは必ずしもユニークではありません。たとえば、`chosen` 配列に `[ "kiwi", "kiwi" ]` が入る可能性もあります。これは do-while で簡単に検証できます。
-
-```cs
-string[] chosen = null;
-
-do
-    chosen = Random.Shared.GetItems(fruits, 2);
-while (chosen[0] != chosen[1]);
-
-// At this point, you will have the same fruit twice
-```
-
-そしてこのメソッドでは、実際にリストにある数より多くの項目を選択することもできます。今回の例ではフルーツは 4 つしかありませんが、`GetItems` に 10 個のフルーツを選ぶよう頼んでも、問題なくそうしてくれます。
-
-```cs
-var chosen = Random.Shared.GetItems(fruits, 10);
-// [ "kiwi", "banana", "kiwi", "orange", "apple", "orange", "apple", "orange", "kiwi", "apple" ]
-```
+元の配列の異なる位置から 2 つ選ぶには、[Random.Shuffle](/ja/2023/10/c-how-to-shuffle-an-array/) で `choices` 自体をシャッフルし、先頭の 2 要素を取ります。リストに `kiwi` が 2 つあれば、位置が違っても値は同じになることがあります。
