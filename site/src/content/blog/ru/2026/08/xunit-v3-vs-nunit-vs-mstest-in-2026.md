@@ -182,7 +182,9 @@ uses 'Microsoft.Testing.Platform, Version=1.8.1.0' which has a higher version th
 assembly 'Microsoft.Testing.Platform' with identity 'Microsoft.Testing.Platform, Version=1.7.3.0'
 ```
 
-NUnit3TestAdapter 5.1.0 скомпилирован против Microsoft.Testing.Platform 1.8.1, но ничто в графе пакетов эту зависимость не объявляет, поэтому побеждает версия, которую подставляет SDK: 1.7.3. Проект не собирается. Лечится это самостоятельным закреплением обеих сборок платформы:
+NUnit3TestAdapter 5.1.0 скомпилирован против Microsoft.Testing.Platform 1.8.1, но ничто в графе пакетов эту зависимость не объявляет, поэтому побеждает версия, которую подставляет SDK: 1.7.3. Проект не собирается.
+
+Зафиксируйте версии обеих сборок платформы в файле `.csproj` проекта NUnit. Ниже приведён фрагмент файла. Поместите обе группы непосредственно внутрь существующего элемента `<Project Sdk="Microsoft.NET.Sdk">`. Если какие-то записи уже есть, обновите их.
 
 ```xml
 <!-- NUnit 4.6.1 + NUnit3TestAdapter 5.1.0 on .NET SDK 10.0.201 -->
@@ -202,21 +204,34 @@ NUnit3TestAdapter 5.1.0 скомпилирован против Microsoft.Testin
 
 Нужны оба закрепления. Добавление одного лишь `Microsoft.Testing.Platform` убирает ошибку, но оставляет предупреждение о конфликте MSB3277 на `Microsoft.Testing.Extensions.VSTestBridge`. С обоими сборка чистая.
 
-Эквивалентным проектам на xUnit v3 и MSTest 4 закрепление не нужно вовсе, потому что оба фреймворка владеют своей зависимостью от платформы целиком:
+В этом сравнении для проектов на xUnit v3 и MSTest 4 не пришлось отдельно фиксировать версии сборок платформы. Ниже приведён полный файл проекта xUnit. Сохраните его как `Tests.csproj` в пустом каталоге.
 
 ```xml
-<!-- xunit.v3 3.2.2 on .NET SDK 10.0.201: this is the whole file -->
-<PropertyGroup>
-  <TargetFramework>net10.0</TargetFramework>
-  <OutputType>Exe</OutputType>
-  <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
-</PropertyGroup>
-<ItemGroup>
-  <PackageReference Include="xunit.v3" Version="3.2.2" />
-</ItemGroup>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+  </ItemGroup>
+</Project>
 ```
 
-Эта единственная `PackageReference` даёт самую чистую историю из трёх. Runner NUnit представляет собой мост поверх VSTest в пальто MTP, и шов чувствуется. Проявляется он и в CLI: xUnit v3 использует собственный язык запросов с одним дефисом (`-filter "/*/*/FailingTests/*"`), runner NUnit принимает синтаксис VSTest (`--filter "FullyQualifiedName~FailingTests"`), а MSTest принимает графовые запросы MTP. Три фреймворка на одной платформе, три диалекта фильтров.
+Сохраните этот код в файле `SmokeTests.cs` рядом с `Tests.csproj` и выполните в этом каталоге `dotnet run`. В отчёте должен быть один успешно пройденный тест.
+
+```csharp
+public class SmokeTests
+{
+    [Xunit.Fact]
+    public void AddsTwoNumbers() => Xunit.Assert.Equal(4, 2 + 2);
+}
+```
+
+[xunit.v3 3.2.2](https://www.nuget.org/packages/xunit.v3/3.2.2) подключает Microsoft.Testing.Platform (MTP) v1 как зависимость. В режиме VSTest, который SDK .NET 10 использует по умолчанию, свойство `TestingPlatformDotnetTestSupport` позволяет команде [`dotnet test`](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-with-dotnet-test) запускать тесты через MTP. При запуске исполняемого файла напрямую или через `dotnet run` по умолчанию используется собственный интерфейс командной строки xUnit. Чтобы и в этом случае использовать CLI платформы MTP, задайте для `UseMicrosoftTestingPlatformRunner` значение `true` в `PropertyGroup`.
+
+Эта единственная `PackageReference` даёт самую чистую историю из трёх. Runner NUnit представляет собой мост поверх VSTest в пальто MTP, и шов чувствуется. Проявляется он и в CLI: встроенный раннер xUnit использует собственный язык запросов с одним дефисом (`-filter "/*/*/FailingTests/*"`), runner NUnit принимает синтаксис VSTest (`--filter "FullyQualifiedName~FailingTests"`), а MSTest принимает графовые запросы MTP. Три фреймворка на одной платформе, три диалекта фильтров.
 
 ## Где каждый из них всё ещё выигрывает
 
