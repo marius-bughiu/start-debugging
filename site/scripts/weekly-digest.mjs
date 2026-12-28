@@ -33,6 +33,7 @@
 import "dotenv/config";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import matter from "gray-matter";
@@ -103,13 +104,25 @@ async function loadLog() {
   return log;
 }
 
-// The exclusive sibling doubles as a short writer lock. Re-read under the
-// lock so two successful history checks cannot both reserve the same week.
+// Another writer can be checking our reservation just as the POST succeeds.
+// Wait briefly for the local lock only. Never remove another writer's file.
+async function openLogWriter(temp) {
+  for (let waits = 0; ; waits++) {
+    try {
+      return await fs.open(temp, "wx");
+    } catch (err) {
+      if (err.code !== "EEXIST" || waits >= 50) throw err;
+      await wait(20);
+    }
+  }
+}
+
 async function updateLog(wk, expected, entry) {
   if (!validEntry([wk, entry])) throw new Error("Cannot record an invalid digest entry.");
   const temp = LOG_PATH + ".tmp";
-  const file = await fs.open(temp, "wx");
+  const file = await openLogWriter(temp);
   try {
+    // Both reservation and completion must check the latest state under the lock.
     const log = await loadLog();
     if (!isDeepStrictEqual(log[wk], expected)) {
       throw new Error(`Digest reservation changed for ${wk}.`);
