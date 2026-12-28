@@ -1,7 +1,8 @@
 ---
 title: "Solución: A restricted method in java.lang.System has been called en una compilación Gradle de Flutter"
-description: "La advertencia de JEP 472 en JDK 24+ es inofensiva y se imprime una sola vez. Corrígela alineando tu JDK con una versión de Gradle que lo soporte, no pegando flags en gradle.properties."
+description: "Localiza el origen de la advertencia de acceso nativo de JDK 24+ en Flutter. Comprueba la clase, la ruta del JAR, la JVM y el classpath del script de Gradle."
 pubDate: 2026-08-22
+updatedDate: 2026-12-28
 template: error-page
 tags:
   - "errors"
@@ -15,9 +16,9 @@ translatedBy: "claude"
 translationDate: 2026-08-22
 ---
 
-Tu compilación está bien. Esta es una advertencia de JDK 24 y posteriores proveniente de [JEP 472](https://openjdk.org/jeps/472), impresa una vez por módulo llamante cuando algo carga una biblioteca nativa mediante `System.load` o `System.loadLibrary` sin `--enable-native-access`. Gradle actual ya pasa ese flag a su propio daemon, así que si estás viendo esto, o tu JDK es más nuevo de lo que tu Gradle soporta, o a una JVM bifurcada dentro de la compilación le falta el flag. Volver al JDK 21 que incluye Android Studio la hace desaparecer por completo.
+La advertencia de [JEP 472](https://openjdk.org/jeps/472) indica que un módulo llamó a `System.load` o `System.loadLibrary` sin tener habilitado el acceso nativo. En modo `warn` la JVM permite la llamada. Si la compilación falló, busca por separado el error que la detuvo. Fíjate en **la clase que hizo la llamada y la ruta del JAR en la segunda línea** y averigua qué JVM emitió la advertencia.
 
-Todo lo que sigue se midió en Windows 11 con Flutter 3.44.2 stable (revisión `c9a6c48423`), Gradle 9.1.0, JDK 26.0.2 (`26.0.2+10-55`) y Microsoft OpenJDK 21.0.11.
+Las mediciones originales se hicieron en Windows 11 con Flutter 3.44.2 stable (revisión `c9a6c48423`), Gradle 9.1.0, JDK 26.0.2 (`26.0.2+10-55`) y Microsoft OpenJDK 21.0.11.
 
 ## El error en contexto
 
@@ -28,15 +29,15 @@ WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers i
 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 ```
 
-La segunda línea varía. `java.lang.System::loadLibrary` aparece en lugar de `::load` cuando quien llama pasó un nombre de biblioteca en vez de una ruta absoluta, y la clase llamante es la que realmente cargó el código nativo. `net.rubygrapefruit.platform.internal.NativeLibraryLoader` es la integración nativa propia de Gradle. `com.sun.jna.Native` es JNA, incorporada por algún plugin.
+En este caso, `net.rubygrapefruit.platform.internal.NativeLibraryLoader` llamó a `System::load` desde el JAR `native-platform` de la distribución de Gradle 9.1.0. Si se pasa el nombre de la biblioteca, aparece `System::loadLibrary`. Si ves `com.sun.jna.Native`, la llamada procede de JNA. Varias herramientas pueden cargar esa biblioteca.
 
 ## ¿Qué significa "a restricted method in java.lang.System has been called"?
 
 JEP 472, entregado en JDK 24, convirtió `System::load`, `System::loadLibrary`, `Runtime::load` y `Runtime::loadLibrary` en métodos restringidos, y volvió una operación restringida el enlazar un método `native` de JNI. Restringido significa que la JVM exige una habilitación explícita antes de que el código salga fuera del runtime, porque una biblioteca nativa defectuosa puede corromper el heap de formas que la JVM no puede reportar.
 
-La habilitación es `--enable-native-access`. Sin ella, JDK 24 y posteriores imprimen el bloque de cuatro líneas de arriba y continúan. Vale la pena saber tres cosas antes de buscar una solución:
+La JVM comprueba si el módulo que hace la llamada tiene acceso nativo. En modo `warn`, si falta el permiso, emite la advertencia.
 
-La advertencia se emite **una vez por módulo llamante**, no una vez por llamada. Un bucle que carga tres bibliotecas desde la misma clase imprime un solo bloque:
+La advertencia aparece **una vez por módulo llamante** en esa JVM. Este bucle intenta cargar la misma biblioteca tres veces.
 
 ```java
 // JDK 26.0.2, plain javac, no flags
@@ -51,9 +52,9 @@ public class MultiProbe {
 }
 ```
 
-Eso imprime un bloque de advertencia seguido de `DONE-MULTI`. Si ves el bloque repetido, estás mirando varias JVM distintas, o varios jars distintos, en un mismo registro de compilación. Lee la ruta del módulo en la línea 2 de cada bloque para distinguirlos.
+La prueba imprimió un bloque de advertencia seguido de `DONE-MULTI`. Varios módulos o JVM pueden generar bloques repetidos en el registro, incluso si la ruta del JAR es la misma.
 
-El modo por defecto sigue siendo `warn`. Ejecutar la misma clase con `--illegal-native-access=warn` en JDK 26.0.2 produce una salida idéntica a ejecutarla sin ningún flag, que es como confirmas que el valor por defecto no cambió a `deny` en el JDK que usas.
+En JDK 26.0.2 la salida con `--illegal-native-access=warn` coincidió con la salida predeterminada.
 
 Y la última línea es un pronóstico, no un aviso de obsolescencia sobre tu código. "Blocked in a future release" se refiere a un JDK futuro, no a un Gradle o un Flutter futuro.
 
@@ -70,17 +71,18 @@ Eso importa para Flutter porque Flutter no elige el JDK más nuevo de tu máquin
 3. `JAVA_HOME`.
 4. El primer `java` en el `PATH`.
 
-El JBR incluido con Android Studio es un 21 en las versiones actuales, así que una instalación de Flutter por defecto nunca ve esta advertencia. Verla significa que tú mismo apuntaste `jdk-dir` o `JAVA_HOME` a un JDK 24, 25 o 26, casi siempre como efecto colateral de instalar el "último Java" desde un gestor de paquetes. Confirma cuál está en juego con `flutter doctor --verbose`, que imprime el binario de Java resuelto y su versión.
+Comprueba con `flutter doctor --verbose` qué ejecutable de Java y qué versión eligió Flutter. El daemon de Gradle o un worker pueden usar otro JDK.
 
 ## ¿Gradle ya pasa --enable-native-access a su daemon?
 
-Sí, y esta es la parte que cambia la solución. Gradle envía el flag desde la 8.14. La lógica vive en `org.gradle.internal.jvm.JpmsConfiguration`, y el bytecode en `gradle-base-services-8.14.jar` y en `gradle-base-services-9.1.0.jar` es idéntico: `forDaemonProcesses(int, boolean)` y `forWorkerProcesses(int, boolean)` comparan la versión de Java objetivo contra `24`, y cuando es 24 o superior y el booleano es verdadero devuelven una lista que contiene `--enable-native-access=ALL-UNNAMED`. Quienes las llaman, `DefaultDaemonStarter` y `DefaultWorkerProcessBuilder`, pasan `NativeServices.NativeServicesMode.isPotentiallyEnabled()` como ese booleano.
+En Gradle 8.14 y 9.1.0 depende del JDK de destino y de los servicios nativos. El bytecode de `org.gradle.internal.jvm.JpmsConfiguration` mostró la misma lógica en `gradle-base-services-8.14.jar` y `gradle-base-services-9.1.0.jar`. `forDaemonProcesses(int, boolean)` y `forWorkerProcesses(int, boolean)` comparan la versión de Java objetivo contra `24`, y cuando es 24 o superior y el booleano es verdadero devuelven una lista que contiene `--enable-native-access=ALL-UNNAMED`. Quienes las llaman, `DefaultDaemonStarter` y `DefaultWorkerProcessBuilder`, pasan `NativeServices.NativeServicesMode.isPotentiallyEnabled()` como ese booleano.
 
-Puedes verlo en un daemon vivo. Inicia cualquier compilación y luego pídele a la JVM su línea de comandos:
+Durante la compilación, busca el identificador de proceso del registro en la salida de `jps -l`. Sustituye `<pid>` por ese número para consultar localmente la versión de la JVM y los argumentos de inicio.
 
 ```bash
 # JDK 26.0.2 jcmd against a running Gradle 9.1.0 daemon
-jps -l | grep GradleDaemon
+jps -l
+jcmd <pid> VM.version
 jcmd <pid> VM.command_line
 ```
 
@@ -89,36 +91,42 @@ En un daemon de Gradle 9.1.0 corriendo sobre JDK 26.0.2 eso imprime, entre las e
 - Definir tu propio `org.gradle.jvmargs` no lo sobrescribe. Con `org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G` en `gradle.properties`, la línea de comandos del daemon sigue llevando `-Xmx4G`, `-XX:MaxMetaspaceSize=2G` **y** `--enable-native-access=ALL-UNNAMED`. Esto importa especialmente en Flutter, porque la plantilla de la app trae una línea `org.gradle.jvmargs` no vacía por defecto.
 - Definir `org.gradle.native=false` sí lo elimina, porque `isPotentiallyEnabled()` devuelve falso. Eso no es una solución, es Gradle apagando su integración nativa por completo, y con ella pierdes la vigilancia del sistema de archivos.
 
-Así que una advertencia que nombra `net.rubygrapefruit.platform.internal.NativeLibraryLoader` desde un daemon de Gradle actual no es algo que se parchee con un flag. Significa que esa JVM no recibió los argumentos de Gradle, lo que apunta a una de tres cosas: un Gradle anterior a la 8.14, una JVM bifurcada por un plugin en lugar de por la worker API de Gradle, o un IDE hablando con tu compilación mediante la Tooling API. Las propias notas de la versión 8.14 de Gradle señalan lo último: quienes consumen la Tooling API deben habilitar el acceso nativo al arrancar, por su uso de JNI.
+Estas observaciones corresponden al daemon examinado. Un cliente de la Tooling API, como un IDE, se ejecuta en su propia JVM y también puede usar JNI, como explican las notas de Gradle 8.14.
 
 ## ¿Qué JVM de la compilación está imprimiendo la advertencia?
 
-Trabaja desde la línea 2 hacia afuera. Nombra tanto la clase llamante como el jar del que vino, y ese par basta para ubicar la JVM:
+**Identifica el proceso.** Busca en el registro detallado los mensajes de inicio y de ejecución de tareas que rodean la advertencia. Usa el PID o el registro de cada proceso para distinguir entre el cliente de Gradle, el daemon y los workers que se ejecutan por separado. Si se mezcla la salida de varios procesos, la segunda línea por sí sola no identifica la JVM.
 
-- Llamante en un `native-platform-*.jar` bajo `~/.gradle/wrapper/dists/`, y `jcmd` muestra que el daemon sí tiene el flag: la advertencia viene de un proceso distinto del daemon que inspeccionaste, típicamente un worker bifurcado o un daemon de compilación iniciado por un plugin.
-- Llamante en un `jna-*.jar`: un plugin cargó JNA. Encuéntralo con `./gradlew :app:dependencies --configuration runtimeClasspath` desde el directorio `android/` y busca `net.java.dev.jna`.
-- Llamante en un jar bajo `~/.gradle/caches/modules-2/`: es una dependencia de un plugin, no Gradle en sí, y quien mantiene el plugin necesita bifurcar con el flag.
+**Comprueba la ruta completa del JAR.** La propia distribución de Gradle 9.1.0 incluye `gradle-9.1.0/lib/plugins/jna-5.17.0.jar`. Una ruta bajo `~/.gradle/caches/modules-2/` indica dónde guardó Gradle un artefacto. Ni el nombre del archivo de JNA ni la ruta de la caché demuestran que un plugin lo haya cargado.
 
-Como Flutter ejecuta Gradle por ti, captura primero la salida cruda:
+**Consulta el classpath del script de compilación.** En una app Android puede faltar la configuración `runtimeClasspath`. `debugRuntimeClasspath` muestra las dependencias de ejecución de la variante de depuración de la app. No identifica qué plugin de compilación usa JNA. La guía [Viewing Dependencies](https://docs.gradle.org/current/userguide/viewing_debugging_dependencies.html#sec:listing-dependencies) de Gradle explica cómo `buildEnvironment` muestra las dependencias declaradas en la configuración `classpath` del bloque `buildscript` del proyecto seleccionado.
+
+Ejecuta el wrapper desde `android/`. En macOS o Linux, usa el siguiente comando.
 
 ```bash
-# Flutter 3.44.2, run from the project root
-flutter build apk --debug --verbose 2>&1 | tee build.log
-grep -n "restricted method" -A 3 build.log
+./gradlew :app:buildEnvironment
 ```
+
+En Windows PowerShell, usa el archivo por lotes del mismo directorio.
+
+```powershell
+.\gradlew.bat :app:buildEnvironment
+```
+
+**Si aparece `net.java.dev.jna:jna`**, sigue el árbol hasta la dependencia que incorporó JNA. Compara la versión seleccionada con la ruta del JAR de la advertencia. Aunque coincidan, el informe no demuestra qué JVM cargó esa copia.
+
+**Si JNA no aparece**, compara la ruta con la de la distribución de Gradle. El informe solo cubre `:app`. Si el registro apunta a otro proyecto o a una compilación incluida por separado, revisa las dependencias de su propio script. Si es un worker en otra JVM, comprueba su comando de inicio y su classpath. Si la configuración falla antes de generar el informe, empieza por ese error.
 
 ## ¿Cómo elimino la advertencia?
 
-En orden de preferencia.
-
-**Alinea tu JDK con tu versión de Gradle.** La matriz de compatibilidad de Gradle es estricta: Java 24 necesita Gradle 8.14 o posterior, Java 25 necesita 9.1.0 o posterior, y Java 26 necesita 9.4.0 o posterior. Flutter 3.44.2 genera proyectos sobre Gradle 9.1.0 con AGP 9.0.1 y Kotlin 2.3.20, así que un proyecto nuevo está bien en JDK 24 o 25 y le falta una versión para JDK 26. Sube el wrapper en `android/gradle/wrapper/gradle-wrapper.properties`:
+**Comprueba primero la compatibilidad.** Para ejecutar Gradle, Java 24 requiere Gradle 8.14 o posterior, Java 25 requiere 9.1.0 o posterior y Java 26 requiere 9.4.0 o posterior. El proyecto de Flutter 3.44.2 usaba Gradle 9.1.0, AGP 9.0.1 y Kotlin 2.3.20. Antes de cambiar `android/gradle/wrapper/gradle-wrapper.properties`, comprueba que las demás herramientas admitan esa versión. Esta es la URL del wrapper para Gradle 9.4.0.
 
 ```properties
 # Flutter 3.44.2 default is gradle-9.1.0-all; 9.4.0+ is required for JDK 26
 distributionUrl=https\://services.gradle.org/distributions/gradle-9.4.0-all.zip
 ```
 
-Pasarse de la matriz no solo advierte. Gradle 9.1.0 sobre JDK 26.0.2 falla la compilación de plano:
+La compilación original con Gradle 9.1.0 y JDK 26.0.2 falló por otro error.
 
 ```text
 BUG! exception in phase 'semantic analysis' in source unit '_BuildScript_' Unsupported class file major version 70
@@ -126,28 +134,13 @@ BUG! exception in phase 'semantic analysis' in source unit '_BuildScript_' Unsup
 
 Flutter reconoce ese caso. `gradle_errors.dart` coincide con `Unsupported class file major version\s+\d+` e imprime un recuadro diciéndote que tu versión de Gradle es incompatible con la versión de Java que Flutter está usando, con un puntero a `flutter doctor --verbose`.
 
-**Apunta Flutter al JDK que realmente quieres.** Si no necesitas un JDK de última hora para este proyecto, el camino más corto es dejar de entregárselo a Flutter:
+**Revisa la herramienta que inicia esa JVM.** Busca una actualización compatible o consulta la documentación de sus responsables. Si Flutter eligió un JDK inesperado, revisa el orden de selección anterior. Los argumentos del daemon no configuran la JVM de un cliente independiente.
 
-```bash
-# Flutter 3.44.2; persists to the Flutter config, survives JAVA_HOME changes
-flutter config --jdk-dir "C:\Program Files\Android\Android Studio\jbr"
-flutter doctor --verbose
-```
-
-Como `jdk-dir` está por encima de `JAVA_HOME` en el orden de resolución, esto gana sobre lo que sea que un gestor de paquetes haya definido globalmente, y solo afecta a Flutter.
-
-**Agrega el flag a la JVM a la que le falta.** Solo una vez que hayas identificado esa JVM en la línea 2. Para el daemon de Gradle en un Gradle antiguo, eso es `org.gradle.jvmargs` en `android/gradle.properties`, añadido a lo que la plantilla de Flutter ya puso ahí:
-
-```properties
-# Flutter 3.44.2 template default, plus the JEP 472 opt-in
-org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=4G -XX:ReservedCodeCacheSize=512m -XX:+HeapDumpOnOutOfMemoryError --enable-native-access=ALL-UNNAMED
-```
-
-Para un daemon de compilación de Kotlin, la perilla equivalente es `kotlin.daemon.jvmargs`. Ten en cuenta que esto es una habilitación real con un significado real, no un botón de silencio: estás afirmando que todo lo que está en el class path puede llamar código nativo.
+Mantén restringido el acceso nativo. `--enable-native-access=ALL-UNNAMED` lo concede a todo el código del classpath de esa JVM. No copies esa opción en `org.gradle.jvmargs`, `kotlin.daemon.jvmargs` ni `GRADLE_OPTS` para silenciar la advertencia.
 
 ## ¿Es seguro poner --illegal-native-access=allow en gradle.properties?
 
-No, y este es el único cambio aquí que realmente puede romper la compilación de un compañero.
+No. También puede impedir que se inicie la JVM de un compañero.
 
 `--illegal-native-access` se introdujo junto con JEP 472 en JDK 24. En JDK 21 no existe, y una opción `-` desconocida es fatal al arrancar la JVM:
 
@@ -157,13 +150,11 @@ Error: Could not create the Java Virtual Machine.
 Error: A fatal exception has occurred. Program will exit.
 ```
 
-Ponlo en `org.gradle.jvmargs` y la compilación muere para cualquiera en JDK 21, lo que incluye a todo desarrollador que use el JBR incluido con Android Studio y a la mayoría de las imágenes de CI fijadas a un LTS. `--enable-native-access` es más seguro en ese frente, ya que existe desde JDK 21 y allí se acepta sin quejas, pero aun así conviene acotarlo al proyecto en lugar de a un `GRADLE_OPTS` global.
-
-El valor `allow` tiene un segundo problema: es el modo de compatibilidad que JEP 472 describe como temporal, a eliminarse gradualmente y finalmente a retirarse. Construir sobre él significa que la advertencia vuelve como error en algún JDK futuro, según el calendario de otra persona.
+Evita `--illegal-native-access` en la configuración compartida. El modo `allow` relaja las restricciones y JEP 472 lo describe como temporal.
 
 ## ¿Qué pasa cuando la advertencia se convierte en error?
 
-Puedes ver el desenlace hoy si te adelantas. Cargar la propia biblioteca nativa de Gradle en JDK 26.0.2 bajo `--illegal-native-access=deny`:
+En la prueba con JDK 26.0.2 y `--illegal-native-access=deny`, la carga de la biblioteca nativa de Gradle produjo esta excepción.
 
 ```text
 Exception in thread "main" net.rubygrapefruit.platform.NativeException: Failed to load native library 'native-platform.dll' for Windows 11 amd64.
@@ -174,7 +165,7 @@ Caused by: java.lang.IllegalCallerException: Illegal native access from an unnam
 	at java.base/java.lang.System$1.ensureNativeAccess(System.java:2110)
 ```
 
-La `IllegalCallerException` es la parte del JDK. Todo lo que está encima es el manejo de fallos de la propia biblioteca, y por eso la versión futura de este problema no se verá como un error de acceso nativo. Se verá como lo que sea que diga la biblioteca cuando una `.dll` o un `.so` no logra cargarse. Ejecutar tu CI con `--illegal-native-access=deny` en un job sobre JDK 24+ es una forma barata de descubrir cuál de tus plugins se romperá primero, siempre que lo mantengas fuera del `gradle.properties` compartido.
+La biblioteca informó de un fallo al cargar la DLL. Busca `IllegalCallerException` en la cadena de excepciones `Caused by` para ver por qué el JDK rechazó la llamada.
 
 ## Relacionado
 
