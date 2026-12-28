@@ -166,22 +166,24 @@ public static class PluginLoader
 
 トリマーのルートと依存関係属性の一覧は [Prepare .NET libraries for trimming](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/prepare-libraries-for-trimming) にあります。ランタイム側のより深い解説は、[ASP.NET Core 最小 API での Native AOT](/ja/2026/04/how-to-use-native-aot-with-aspnetcore-minimal-apis/) の記事が同じトリマー警告をより攻めた形で扱っています。
 
-## 修正 4: RID の間違い、あるいは framework-dependent を self-contained として発行している
+## 修正 4: ランタイムと発行先の RID を確認する
 
-エラーに挙がっているアセンブリが `Microsoft.NETCore.App`、もしくはその構成要素 (`System.Private.CoreLib.dll`、`System.Runtime.dll` など) の場合、原因はあなたのコードではなく、発行されたアプリが framework-dependent なのに対象マシンに対応する共有フレームワークがインストールされていないことです。
+このメッセージだけでは、実行先に互換性のある .NET ランタイムがインストールされているかどうかは判断できません。
 
 ```text
 Could not load file or assembly 'System.Runtime, Version=11.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a'
 ```
 
-このメッセージは、ホストが `MyApp.dll` を見つけて `MyApp.runtimeconfig.json` を読み、`Microsoft.NETCore.App 11.0.0` を要求したが何も得られなかった、という意味です。対象マシンに共有フレームワークをインストール (`dotnet --list-runtimes`) するか、self-contained として再発行してください。
+フレームワーク依存のアプリでホストから .NET のインストールまたは更新を求められたら、`MyApp.runtimeconfig.json` のフレームワークと実行先での `dotnet --list-runtimes` の出力を比較します。互換性のあるランタイムをインストールするか、対象の RID を指定して自己完結型で発行します。Windows x64 向けに発行する場合は、両プロジェクトの親ディレクトリから次のコマンドを実行します。出力先には空のフォルダーを使ってください。
 
 ```bash
 # .NET 11
-dotnet publish -c Release -r win-x64 --self-contained true -o ./out
+dotnet publish MyApp -c Release -r win-x64 --self-contained true -o ./out-win-x64
 ```
 
-ランタイムがフレームワークの DLL を `./out` に同梱するため、アプリはマシンにインストールされたランタイムに依存しなくなり、FileNotFoundException も消えます。対応する記事 [.NET 11 の AWS Lambda のコールドスタート時間を短縮する方法](/ja/2026/04/how-to-reduce-cold-start-time-for-a-dotnet-11-aws-lambda/) では、発行のトレードオフ (サイズ vs ポータビリティ vs コールドスタート) をより深く扱っています。
+親ディレクトリにはプロジェクトファイルもソリューションファイルもないため、`MyApp` を省略すると `MSB1003` になります。自己完結型の発行では `MyApp.exe` と .NET ランタイムが出力されます。Release で `Private=false` の設定が残っていると、`Contoso.Shared.dll` は引き続きコピーされません。修正 1 と同じようにこの行を削除し、空のフォルダーに再度発行します。そのフォルダーに DLL があり、`MyApp.deps.json` にも記載されていることを確認します。
+
+対応する記事 [.NET 11 の AWS Lambda のコールドスタート時間を短縮する方法](/ja/2026/04/how-to-reduce-cold-start-time-for-a-dotnet-11-aws-lambda/) では、発行のトレードオフ (サイズ vs ポータビリティ vs コールドスタート) をより深く扱っています。
 
 もうひとつの RID 由来の失敗は、一部の RID 向けにしかネイティブバイナリを同梱しない NuGet パッケージです。`osx-arm64` 向けに発行しても、パッケージが `win-x64` と `linux-x64` のネイティブしか含んでいなければ、パッケージの `runtimes/win-x64/native/foo.dll` は発行から除外され、マネージドのラッパーが `FileNotFoundException` を投げます。修正は、パッケージのオーナーに不足を報告するか、必要な RID を同梱しているバージョンに固定することです。パッケージの `runtimes/` フォルダーが真実の源です。
 
