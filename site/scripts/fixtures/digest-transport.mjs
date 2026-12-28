@@ -2,14 +2,45 @@
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import { Socket } from "node:net";
+import { join } from "node:path";
 import { mock } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 
-const { now, pages, post, failRename, racer, unreadable } = JSON.parse(process.env.FIXTURE);
+const { now, pages, post, failRename, racer, holdLock, unreadable } = JSON.parse(process.env.FIXTURE);
 mock.timers.enable({ apis: ["Date"], now: Date.parse(now) });
-const log = "tasks/weekly-digest-log.json";
+const log = join("tasks", "weekly-digest-log.json");
 const endpoint = "https://api.buttondown.com/v1/emails";
 Socket.prototype.connect = () => process.exit(90);
+
+async function waitFor(file) {
+  while (!existsSync(file)) await wait(5);
+}
+
+// Race process 1's completion against process 2's reservation. Hold the
+// selected writer's real lock until its peer actually hits EEXIST. The
+// execFile timeout bounds the gates even if one of the children fails.
+async function contestNextWrite() {
+  if (racer === 1) writeFileSync("posting", "");
+  else await waitFor("posting");
+  if (racer !== holdLock) await waitFor(log + ".tmp");
+
+  const open = fs.open;
+  fs.open = async (file, flags, ...args) => {
+    if (!file.endsWith(log + ".tmp") || flags !== "wx") return open(file, flags, ...args);
+    fs.open = open;
+    if (racer === holdLock) {
+      const handle = await open(file, flags, ...args);
+      await waitFor("contested");
+      return handle;
+    }
+    try {
+      return await open(file, flags, ...args);
+    } catch (err) {
+      if (err.code === "EEXIST") writeFileSync("contested", "");
+      throw err;
+    }
+  };
+}
 
 if (unreadable) {
   const read = fs.readFile;
@@ -44,6 +75,9 @@ globalThis.fetch = async (url, options) => {
     // Both processes must see an empty history before either can reserve.
     writeFileSync("ready-" + racer, "");
     while (!existsSync("ready-1") || !existsSync("ready-2")) await wait(10);
+  }
+  if (holdLock && ((racer === 1 && method === "POST") || (racer === 2 && method === "GET"))) {
+    await contestNextWrite();
   }
   const reply = method === "GET" ? pages?.[page++] : post;
   if (reply === "interrupt") process.exit(87);

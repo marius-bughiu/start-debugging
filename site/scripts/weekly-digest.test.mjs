@@ -46,7 +46,7 @@ async function fixture(t) {
         });
     });
   }
-  return { run, log, read, calls, methods, tasks: file("tasks") };
+  return { run, log, read, calls, methods, tasks: file("tasks"), contested: file("contested") };
 }
 
 function stopped({ code, stdout, stderr }) {
@@ -210,3 +210,38 @@ test("two processes racing after a clear history check cannot both POST", async 
   assert.deepEqual(await f.methods(), ["GET", "GET", "POST"]);
   assert.equal((await f.read())[week].id, "email_" + week);
 });
+
+test("a competing reservation cannot strand the winner's confirmed POST", async (t) => {
+  const f = await fixture(t);
+  const [winner, loser] = await Promise.all([
+    f.run({ racer: 1, holdLock: 2 }),
+    f.run({ racer: 2, holdLock: 2 }, send),
+  ]);
+  await fs.access(f.contested);
+  stopped(loser);
+  assert.match(loser.stderr, /Digest reservation changed/);
+  assert.deepEqual(await f.methods(), ["GET", "GET", "POST"]);
+  assert.equal(winner.code, 0, winner.stderr);
+  assert.match(winner.stdout, /saved as draft/);
+  assert.deepEqual(await f.read(), {
+    [week]: { at: new Date(now).toISOString(), id: "email_" + week, sent: false, slugs: ["a", "b", "c"] },
+  });
+  assert.deepEqual(await fs.readdir(f.tasks), ["weekly-digest-log.json"]);
+});
+
+for (const holdLock of [1, 2]) {
+  const writer = holdLock === 1 ? "completion" : "reservation";
+  test(`different weeks both finish when the ${writer} holds the lock`, async (t) => {
+    const f = await fixture(t);
+    const attempts = await Promise.all([
+      f.run({ racer: 1, holdLock }),
+      f.run({ racer: 2, holdLock, now: "2027-01-11T09:00:00Z" }, [...send, "--days=14"]),
+    ]);
+    await fs.access(f.contested);
+    assert.deepEqual(attempts.map(r => r.code), [0, 0]);
+    assert.deepEqual(await f.methods(), ["GET", "GET", "POST", "POST"]);
+    const log = await f.read();
+    assert.equal(log[week].id, "email_" + week);
+    assert.equal(log["2027-W02"].id, "email_2027-W02");
+  });
+}
