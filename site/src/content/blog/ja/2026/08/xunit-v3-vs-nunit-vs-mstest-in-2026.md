@@ -182,7 +182,9 @@ uses 'Microsoft.Testing.Platform, Version=1.8.1.0' which has a higher version th
 assembly 'Microsoft.Testing.Platform' with identity 'Microsoft.Testing.Platform, Version=1.7.3.0'
 ```
 
-NUnit3TestAdapter 5.1.0 は Microsoft.Testing.Platform 1.8.1 に対してコンパイルされていますが、パッケージグラフのどこもその依存関係を宣言していないため、SDK が注入するバージョン 1.7.3 が勝ちます。プロジェクトはビルドできません。対処は、両方のプラットフォームアセンブリを自分で固定することです。
+NUnit3TestAdapter 5.1.0 は Microsoft.Testing.Platform 1.8.1 に対してコンパイルされていますが、パッケージグラフのどこもその依存関係を宣言していないため、SDK が注入するバージョン 1.7.3 が勝ちます。プロジェクトはビルドできません。
+
+NUnit の `.csproj` で両方のプラットフォームアセンブリのバージョンを固定します。次の XML はプロジェクトファイルの一部です。2 つのグループを既存の `<Project Sdk="Microsoft.NET.Sdk">` 要素の直下に置き、同じ項目がすでにある場合はその値を更新してください。
 
 ```xml
 <!-- NUnit 4.6.1 + NUnit3TestAdapter 5.1.0 on .NET SDK 10.0.201 -->
@@ -202,21 +204,34 @@ NUnit3TestAdapter 5.1.0 は Microsoft.Testing.Platform 1.8.1 に対してコン�
 
 固定は両方必要です。`Microsoft.Testing.Platform` だけを追加するとエラーは消えますが、`Microsoft.Testing.Extensions.VSTestBridge` に対する MSB3277 の競合警告が残ります。両方入れればビルドはクリーンになります。
 
-同等の xUnit v3 と MSTest 4 のプロジェクトには固定が一切不要です。どちらのフレームワークもプラットフォームへの依存を最後まで自分で持っているからです。
+今回比較した xUnit v3 と MSTest 4 のプロジェクトでは、プラットフォームのバージョンを別途固定する必要はありませんでした。xUnit の場合は、次の内容を空のディレクトリに `Tests.csproj` として保存してください。これがファイルの全体です。
 
 ```xml
-<!-- xunit.v3 3.2.2 on .NET SDK 10.0.201: this is the whole file -->
-<PropertyGroup>
-  <TargetFramework>net10.0</TargetFramework>
-  <OutputType>Exe</OutputType>
-  <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
-</PropertyGroup>
-<ItemGroup>
-  <PackageReference Include="xunit.v3" Version="3.2.2" />
-</ItemGroup>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+  </ItemGroup>
+</Project>
 ```
 
-この `PackageReference` 1行だけという構成が、3つの中で最もすっきりしています。NUnit のランナーは MTP の外套をまとった VSTest 上のブリッジであり、その継ぎ目は触れば分かります。CLI にも表れていて、xUnit v3 はハイフン1つの独自クエリ言語 (`-filter "/*/*/FailingTests/*"`) を使い、NUnit ランナーは VSTest 構文 (`--filter "FullyQualifiedName~FailingTests"`) を取り、MSTest は MTP のグラフクエリを取ります。1つのプラットフォーム上に3つのフレームワーク、3つのフィルター方言です。
+同じディレクトリに次のコードを `SmokeTests.cs` として保存し、そこで `dotnet run` を実行します。テストが 1 件成功するはずです。
+
+```csharp
+public class SmokeTests
+{
+    [Xunit.Fact]
+    public void AddsTwoNumbers() => Xunit.Assert.Equal(4, 2 + 2);
+}
+```
+
+[xunit.v3 3.2.2](https://www.nuget.org/packages/xunit.v3/3.2.2) は Microsoft.Testing.Platform (MTP) v1 に依存しています。.NET 10 SDK の既定の VSTest モードでは、`TestingPlatformDotnetTestSupport` の設定によって [`dotnet test`](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-with-dotnet-test) が MTP 経由でテストを実行します。実行ファイルを直接起動する場合や `dotnet run` を使う場合は、既定で xUnit 独自の CLI が使われます。この場合も MTP の CLI を使うには、`PropertyGroup` 内で `UseMicrosoftTestingPlatformRunner` を `true` に設定します。
+
+この `PackageReference` 1行だけという構成が、3つの中で最もすっきりしています。NUnit のランナーは MTP の外套をまとった VSTest 上のブリッジであり、その継ぎ目は触れば分かります。CLI にも表れていて、xUnit のネイティブランナーはハイフン1つの独自クエリ言語 (`-filter "/*/*/FailingTests/*"`) を使い、NUnit ランナーは VSTest 構文 (`--filter "FullyQualifiedName~FailingTests"`) を取り、MSTest は MTP のグラフクエリを取ります。1つのプラットフォーム上に3つのフレームワーク、3つのフィルター方言です。
 
 ## それぞれが今も勝っている場面
 

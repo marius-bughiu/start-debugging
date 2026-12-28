@@ -182,7 +182,9 @@ uses 'Microsoft.Testing.Platform, Version=1.8.1.0' which has a higher version th
 assembly 'Microsoft.Testing.Platform' with identity 'Microsoft.Testing.Platform, Version=1.7.3.0'
 ```
 
-O NUnit3TestAdapter 5.1.0 é compilado contra o Microsoft.Testing.Platform 1.8.1, mas nada no grafo de pacotes declara essa dependência, então vence a versão que o SDK injeta: a 1.7.3. O projeto não compila. A correção é fixar você mesmo os dois assemblies da plataforma:
+O NUnit3TestAdapter 5.1.0 é compilado contra o Microsoft.Testing.Platform 1.8.1, mas nada no grafo de pacotes declara essa dependência, então vence a versão que o SDK injeta: a 1.7.3. O projeto não compila.
+
+Fixe as versões dos dois assemblies da plataforma no `.csproj` do NUnit. O XML a seguir é um fragmento. Coloque os dois grupos diretamente dentro do elemento `<Project Sdk="Microsoft.NET.Sdk">` existente e atualize as entradas que já estiverem no arquivo.
 
 ```xml
 <!-- NUnit 4.6.1 + NUnit3TestAdapter 5.1.0 on .NET SDK 10.0.201 -->
@@ -202,21 +204,34 @@ O NUnit3TestAdapter 5.1.0 é compilado contra o Microsoft.Testing.Platform 1.8.1
 
 As duas fixações são necessárias. Adicionar só `Microsoft.Testing.Platform` remove o erro mas deixa um aviso de conflito MSB3277 sobre `Microsoft.Testing.Extensions.VSTestBridge`. Com as duas, a compilação fica limpa.
 
-Os projetos equivalentes de xUnit v3 e MSTest 4 não precisam fixar nada, porque os dois frameworks controlam sua dependência de plataforma de ponta a ponta:
+Nesta comparação, não foi preciso fixar as versões dos assemblies da plataforma nos projetos de xUnit v3 e MSTest 4. Para o xUnit, salve este arquivo completo como `Tests.csproj` em uma pasta vazia.
 
 ```xml
-<!-- xunit.v3 3.2.2 on .NET SDK 10.0.201: this is the whole file -->
-<PropertyGroup>
-  <TargetFramework>net10.0</TargetFramework>
-  <OutputType>Exe</OutputType>
-  <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
-</PropertyGroup>
-<ItemGroup>
-  <PackageReference Include="xunit.v3" Version="3.2.2" />
-</ItemGroup>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+  </ItemGroup>
+</Project>
 ```
 
-Essa única `PackageReference` é a história mais limpa das três. O runner do NUnit é uma ponte sobre o VSTest vestindo um casaco de MTP, e dá para sentir a costura. Isso também aparece na CLI: o xUnit v3 usa sua própria linguagem de consulta com um hífen só (`-filter "/*/*/FailingTests/*"`), enquanto o runner do NUnit aceita sintaxe do VSTest (`--filter "FullyQualifiedName~FailingTests"`) e o MSTest aceita consultas de grafo do MTP. Três frameworks numa plataforma, três dialetos de filtro.
+Salve o código a seguir como `SmokeTests.cs` na mesma pasta e execute `dotnet run` ali. O resultado deve mostrar um teste aprovado.
+
+```csharp
+public class SmokeTests
+{
+    [Xunit.Fact]
+    public void AddsTwoNumbers() => Xunit.Assert.Equal(4, 2 + 2);
+}
+```
+
+[xunit.v3 3.2.2](https://www.nuget.org/packages/xunit.v3/3.2.2) traz o Microsoft.Testing.Platform (MTP) v1 como dependência. No modo VSTest padrão do SDK do .NET 10, `TestingPlatformDotnetTestSupport` permite que [`dotnet test`](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-with-dotnet-test) execute os testes via MTP. Ao iniciar o executável diretamente ou com `dotnet run`, você usa a CLI do xUnit por padrão. Para usar a CLI do MTP também nesse caso, defina `UseMicrosoftTestingPlatformRunner` como `true` em `PropertyGroup`.
+
+Essa única `PackageReference` é a história mais limpa das três. O runner do NUnit é uma ponte sobre o VSTest vestindo um casaco de MTP, e dá para sentir a costura. Isso também aparece na CLI: o runner nativo do xUnit usa sua própria linguagem de consulta com um hífen só (`-filter "/*/*/FailingTests/*"`), enquanto o runner do NUnit aceita sintaxe do VSTest (`--filter "FullyQualifiedName~FailingTests"`) e o MSTest aceita consultas de grafo do MTP. Três frameworks numa plataforma, três dialetos de filtro.
 
 ## Onde cada um ainda vence
 
