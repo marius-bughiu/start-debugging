@@ -86,9 +86,5 @@
   {
     "slug": "2026/12/how-to-estimate-github-agentic-workflows-ai-credit-spend-with-gh-aw-forecast",
     "text": "Want to know what a GitHub Agentic Workflow will cost before it goes live? gh aw forecast projects AI Credits with a 10,000-trial Monte Carlo, but it only reads past runs. Gotcha: failed runs count as zero credits in the simulation, and the default 100-run sample also caps the projected run frequency."
-  },
-  {
-    "slug": "2026/12/how-to-deserialize-an-xml-list-into-a-frozenset-or-immutable-collection",
-    "text": "XmlSerializer can't fill a FrozenSet, but it tells you so. ImmutableList is worse: it saves correctly and loads as an empty list, silently. Fix: an int[] surrogate property that calls ToFrozenSet() in its setter. Gotcha: a List or HashSet surrogate also comes back empty or null. Tested on .NET 10 and 11."
   }
 ]
