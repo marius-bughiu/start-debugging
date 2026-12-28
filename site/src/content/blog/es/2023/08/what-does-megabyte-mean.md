@@ -2,6 +2,7 @@
 title: "¿Qué significa megabyte?"
 description: "Un megabyte (MB) equivale a 1 000 000 bytes y un mebibyte (MiB) a 1 048 576 bytes. ¿Por qué algunas etiquetas antiguas usan MB para ambos?"
 pubDate: 2023-08-08
+updatedDate: 2026-12-28
 tags:
   - "informational"
 lang: "es"

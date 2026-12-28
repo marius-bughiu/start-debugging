@@ -2,7 +2,7 @@
 title: "¿Cuál es la diferencia entre un megabyte (MB) y un mebibyte (MiB)?"
 description: "1 MB equivale a 1 000 000 bytes y 1 MiB a 1 048 576 bytes. Convierte entre ambas unidades, comprueba un límite de 10 MB y cuenta los bytes en UTF-8 con C#."
 pubDate: 2020-08-07
-updatedDate: 2023-10-28
+updatedDate: 2026-12-28
 tags:
   - "technology"
 lang: "es"

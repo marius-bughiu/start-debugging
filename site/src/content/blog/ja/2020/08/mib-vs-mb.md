@@ -2,7 +2,7 @@
 title: "メガバイト（MB）とメビバイト（MiB）の違いは？"
 description: "1 MB は 1,000,000 バイト、1 MiB は 1,048,576 バイトです。MB と MiB の相互変換、10 MB のアップロード制限の判定、C# で UTF-8 のバイト数を数える方法を紹介します。"
 pubDate: 2020-08-07
-updatedDate: 2023-10-28
+updatedDate: 2026-12-28
 tags:
   - "technology"
 lang: "ja"

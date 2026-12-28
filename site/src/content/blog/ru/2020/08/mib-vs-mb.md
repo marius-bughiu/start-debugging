@@ -2,7 +2,7 @@
 title: "Чем мегабайт (MB) отличается от мебибайта (MiB)?"
 description: "В 1 MB ровно 1 000 000 байт, а в 1 MiB — 1 048 576 байт. Как перевести MB в MiB и обратно, проверить лимит в 10 MB и посчитать байты UTF-8 на C#."
 pubDate: 2020-08-07
-updatedDate: 2023-10-28
+updatedDate: 2026-12-28
 tags:
   - "technology"
 lang: "ru"

@@ -2,6 +2,7 @@
 title: "メガバイトとは何を意味するのか?"
 description: "1 メガバイト（MB）は 1,000,000 バイト、1 メビバイト（MiB）は 1,048,576 バイトです。古い表記では両方に MB が使われることがあるのはなぜでしょうか。"
 pubDate: 2023-08-08
+updatedDate: 2026-12-28
 tags:
   - "informational"
 lang: "ja"
