@@ -166,22 +166,24 @@ public static class PluginLoader
 
 Die vollständige Liste der Trimmer-Roots und Dependency-Attribute steht in [Prepare .NET libraries for trimming](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/prepare-libraries-for-trimming). Für einen tieferen Blick auf die Runtime-Seite zeigt der Artikel zu [Native AOT mit ASP.NET Core Minimal APIs](/de/2026/04/how-to-use-native-aot-with-aspnetcore-minimal-apis/) dieselben Trimmer-Warnungen in einer aggressiveren Form.
 
-## Fix 4: falsche RID oder Framework-Dependent als Self-Contained veröffentlicht
+## Fix 4: Runtime und Ziel-RID prüfen
 
-Ist das im Fehler aufgeführte Assembly `Microsoft.NETCore.App` oder eine seiner Komponenten (`System.Private.CoreLib.dll`, `System.Runtime.dll`), liegt das Problem nicht an Ihrem Code, sondern daran, dass die veröffentlichte App framework-dependent ist, die Zielmaschine aber kein passendes Shared Framework installiert hat:
+Allein aus dieser Meldung lässt sich nicht ablesen, ob auf dem Zielrechner eine kompatible .NET-Runtime installiert ist.
 
 ```text
 Could not load file or assembly 'System.Runtime, Version=11.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a'
 ```
 
-Diese Meldung bedeutet, dass der Host `MyApp.dll` gefunden und `MyApp.runtimeconfig.json` gelesen hat, dann `Microsoft.NETCore.App 11.0.0` angefordert und nichts erhalten hat. Installieren Sie entweder das Shared Framework auf der Zielmaschine (`dotnet --list-runtimes`), oder veröffentlichen Sie erneut als Self-Contained:
+Wenn der Host bei einer frameworkabhängigen Anwendung zur Installation oder Aktualisierung von .NET auffordert, vergleichen Sie das Framework aus `MyApp.runtimeconfig.json` mit der Ausgabe von `dotnet --list-runtimes` auf dem Zielrechner. Installieren Sie eine kompatible Runtime oder veröffentlichen Sie die Anwendung als Self-Contained für die Ziel-RID. Führen Sie für Windows x64 den folgenden Befehl im gemeinsamen übergeordneten Verzeichnis beider Projekte aus. Verwenden Sie einen leeren Ausgabeordner.
 
 ```bash
 # .NET 11
-dotnet publish -c Release -r win-x64 --self-contained true -o ./out
+dotnet publish MyApp -c Release -r win-x64 --self-contained true -o ./out-win-x64
 ```
 
-Der Runtime liefert jede Framework-DLL nach `./out`, die App hängt nicht mehr vom installierten Runtime der Maschine ab, und die FileNotFoundException verschwindet. Der zugehörige Beitrag [Kaltstartzeit eines .NET-11-AWS-Lambdas reduzieren](/de/2026/04/how-to-reduce-cold-start-time-for-a-dotnet-11-aws-lambda/) diskutiert die Publish-Tradeoffs (Größe vs. Portabilität vs. Cold Start) ausführlicher.
+Ohne `MyApp` tritt der Fehler `MSB1003` auf, weil im übergeordneten Verzeichnis keine Projekt- oder Projektmappendatei liegt. Die eigenständige Veröffentlichung enthält `MyApp.exe` und die .NET-Runtime. Bleibt `Private=false` für Release gesetzt, fehlt `Contoso.Shared.dll` weiterhin. Entfernen Sie die Zeile wie in Fix 1 und veröffentlichen Sie erneut in einem leeren Ordner. Prüfen Sie, ob die DLL dort vorhanden und in `MyApp.deps.json` aufgeführt ist.
+
+Der zugehörige Beitrag [Kaltstartzeit eines .NET-11-AWS-Lambdas reduzieren](/de/2026/04/how-to-reduce-cold-start-time-for-a-dotnet-11-aws-lambda/) diskutiert die Publish-Tradeoffs (Größe vs. Portabilität vs. Cold Start) ausführlicher.
 
 Der andere RID-förmige Fehler ist ein NuGet-Paket mit nativen Binärdateien, das nur einige RIDs ausliefert. Wenn Sie für `osx-arm64` publizieren, ein Paket aber nur `win-x64`- und `linux-x64`-Native enthält, wird das `runtimes/win-x64/native/foo.dll` des Pakets aus Ihrem Publish ausgeschlossen, und der verwaltete Wrapper wirft `FileNotFoundException`. Der Fix besteht darin, die Lücke beim Paket-Owner zu melden oder auf eine Version zu pinnen, die die benötigte RID ausliefert. Der `runtimes/`-Ordner des Pakets ist die maßgebliche Quelle.
 
