@@ -16,9 +16,9 @@ translatedBy: "claude"
 translationDate: 2026-06-23
 ---
 
-Kurze Antwort: Modellieren Sie die verschachtelten Daten als komplexen Typ, rufen Sie `ComplexProperty(b => b.Details, d => d.ToJson())` in `OnModelCreating` auf, und EF Core 11 mappt den gesamten Objektgraphen auf eine einzige Spalte. Auf SQL Server 2025 (Kompatibilitätsebene 170) ist diese Spalte der native `json`-Datentyp, nicht `nvarchar(max)`. Dann fragen Sie sie mit normalem LINQ ab: `Where(b => b.Details.Viewers > 3)` wird zu `JSON_VALUE(... RETURNING int)` übersetzt, `b.Tags.Contains("ef-core")` wird zu `JSON_CONTAINS` übersetzt, und `EF.Functions.JsonPathExists(...)` prüft einen Pfad. Massenaktualisierungen innerhalb des Dokuments funktionieren ebenfalls, über `ExecuteUpdateAsync` und die `.modify()`-Funktion des SQL-Server-`json`-Typs.
+Ordnen Sie `Blog.Details` mit `ComplexProperty(b => b.Details, d => d.ToJson())` einer Spalte zu. EF Core speichert `Viewers` und `Description` gemeinsam in `Details` und das `string[]` aus `Tags` als separates JSON-Array. Mit `b.Details.Viewers > 3` filtern Sie nach einem Zahlenwert, mit `b.Tags.Contains("ef-core")` suchen Sie im Array und mit `EF.Functions.JsonPathExists` prüfen Sie, ob ein Schlüssel vorhanden ist.
 
-Dieser Artikel verwendet `Microsoft.EntityFrameworkCore` 11.0.0 auf .NET 11 mit C# 14, gegen SQL Server 2025. Die Mapping-APIs sind providerunabhängig, aber das genaue SQL und der native `json`-Typ sind SQL-Server-spezifisch; PostgreSQL und SQLite verwenden ihre eigenen JSON-Funktionen für dasselbe LINQ.
+Die Beispiele verwenden `Microsoft.EntityFrameworkCore.SqlServer` 11.0.0 in einem .NET-11-Konsolenprojekt mit C# 14, aktivierten Nullable-Verweistypen und impliziten `using`-Direktiven. Die vier `SELECT`-Anweisungen und die Tabellendefinition wurden offline erzeugt. Es wurde kein SQL ausgeführt und keine Leistung gemessen.
 
 ## Zwei Wege, eine Spalte auf JSON zu mappen, und warum nun einer bevorzugt wird
 
@@ -27,13 +27,16 @@ EF Core kann seit einiger Zeit ein verschachteltes .NET-Objekt in eine einzelne 
 Ab EF Core 10 und in 11 weiter stabilisiert ist das empfohlene Modellierungswerkzeug der *komplexe Typ*. Ein komplexer Typ hat keinen Schlüssel, keine Identität und Wertsemantik, was genau das ist, was ein JSON-Dokument innerhalb einer Zeile darstellt. Markieren Sie den Typ mit `[ComplexType]` (oder konfigurieren Sie ihn fluent) und rufen Sie `ToJson()` auf:
 
 ```csharp
-// .NET 11, EF Core 11.0.0
+// Blog.cs
+using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.EntityFrameworkCore;
+
 public class Blog
 {
     public int Id { get; set; }
     public string Name { get; set; } = "";
 
-    public string[] Tags { get; set; } = [];     // primitive collection
+    public string[] Tags { get; set; } = [];
     public required BlogDetails Details { get; set; }
 }
 
@@ -43,13 +46,17 @@ public class BlogDetails
     public string? Description { get; set; }
     public int Viewers { get; set; }
 }
-```
 
-```csharp
-protected override void OnModelCreating(ModelBuilder modelBuilder)
+public sealed class BlogsContext(DbContextOptions<BlogsContext> options)
+    : DbContext(options)
 {
-    modelBuilder.Entity<Blog>()
-        .ComplexProperty(b => b.Details, d => d.ToJson());
+    public DbSet<Blog> Blogs => Set<Blog>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Blog>()
+            .ComplexProperty(b => b.Details, d => d.ToJson());
+    }
 }
 ```
 
@@ -57,17 +64,20 @@ Zwei Dinge landen hier in JSON. `Details` wird zu einer JSON-Spalte, weil Sie es
 
 ## Der native json-Datentyp und wann Sie ihn bekommen
 
-Der *Typ* der Spalte hängt von der Datenbank ab, auf die Sie EF richten. Mit EF Core 10 und 11 setzt EF die Spalte standardmäßig auf den nativen `json`-Datentyp anstelle von `nvarchar(max)`, wenn Sie den Provider mit `UseAzureSql` oder mit einer SQL-Server-Kompatibilitätsebene von 170 oder höher konfigurieren (was SQL Server 2025 meldet):
+Beginnen Sie `Program.cs` mit dem folgenden Code. Mit `UseCompatibilityLevel(170)` erzeugt EF SQL für SQL Server 2025. Die Einstellung prüft weder die Serverversion noch ändert sie die Kompatibilitätsebene der Datenbank. Um das SQL anzusehen, brauchen Sie keine Verbindungszeichenfolge.
 
 ```csharp
-// .NET 11, EF Core 11.0.0 - opt into the SQL Server 2025 json type
-protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-    => optionsBuilder.UseSqlServer(
-        connectionString,
-        o => o.UseCompatibilityLevel(170));
+// Program.cs
+using Microsoft.EntityFrameworkCore;
+
+var options = new DbContextOptionsBuilder<BlogsContext>()
+    .UseSqlServer(sql => sql.UseCompatibilityLevel(170))
+    .Options;
+using var context = new BlogsContext(options);
+Console.WriteLine(context.Database.GenerateCreateScript());
 ```
 
-Das obige Modell erzeugt dann diese Tabelle:
+`GenerateCreateScript()` zeigt das Schema, das EF für dieses Modell anlegen würde.
 
 ```sql
 CREATE TABLE [Blogs] (
@@ -77,31 +87,27 @@ CREATE TABLE [Blogs] (
     [Details] json NOT NULL,
     CONSTRAINT [PK_Blogs] PRIMARY KEY ([Id])
 );
+GO
 ```
 
-Der native `json`-Typ validiert seinen Inhalt, speichert ihn kompakter als Text und unterstützt einen JSON-Index. Ein Migrationsdetail sei gleich vorab erwähnt: Wenn Ihre Anwendung JSON bereits in `nvarchar(max)`-Spalten speichert und Sie die Kompatibilitätsebene auf 170 anheben, *ändert die nächste Migration, die EF generiert, diese Spalten automatisch auf `json`*. Wenn Sie dafür nicht bereit sind, setzen Sie den Spaltentyp explizit wieder auf `nvarchar(max)` oder halten Sie die Kompatibilitätsebene unter 170. Unter 170 funktioniert alles in diesem Artikel weiterhin; die Daten leben einfach in einer Textspalte und das SQL verwendet die älteren, string-basierten JSON-Funktionen.
+Auf Ebene 170 verwendet der Anbieter für beide Spalten den nativen Typ `json`. Auf Ebene 160 ergab dasselbe Modell `nvarchar(max)`-Spalten und die Abfrage nach einem Tag verwendete `OPENJSON`. Prüfen Sie vor der Ausführung, welche Funktionen Ihr Server unterstützt.
 
 ## Das Mapping konfigurieren, Schritt für Schritt
 
-Hier ist der minimale, geordnete Weg von einer normalen Klasse zu einer abfragbaren JSON-Spalte.
-
-1. **Modellieren Sie die verschachtelten Daten als `[ComplexType]`.** Geben Sie ihm die Eigenschaften, die Sie im Dokument haben möchten. Sammlungen sind innerhalb eines komplexen Typs, der auf JSON gemappt wird, erlaubt, anders als beim Table Splitting.
-2. **Rufen Sie `ToJson()` in `OnModelCreating` auf.** Verwenden Sie `ComplexProperty(b => b.Details, d => d.ToJson())` für ein einzelnes verschachteltes Objekt. Für eine Sammlung verschachtelter Objekte verwenden Sie `ComplexProperty` mit einem Sammlungstyp, und das gesamte Array wird auf eine Spalte gemappt.
-3. **Zielen Sie auf SQL Server 2025 für den nativen Typ.** Setzen Sie `UseCompatibilityLevel(170)` (oder `UseAzureSql`), damit die Spalte `json` statt `nvarchar(max)` ist.
-4. **Fügen Sie eine Migration hinzu und wenden Sie sie an.** `dotnet ef migrations add AddBlogDetailsJson` und dann `dotnet ef database update`. Prüfen Sie das generierte `CREATE TABLE`, um zu bestätigen, dass der Spaltentyp dem entspricht, was Sie erwarten.
-5. **Fragen Sie ab und aktualisieren Sie mit normalem LINQ.** Kein rohes SQL, keine manuelle Serialisierung. Die Abschnitte unten zeigen, wozu jede LINQ-Form übersetzt wird.
+1. Speichern Sie Modell und Kontext in `Blog.cs`. Verwenden Sie `ComplexProperty` für ein einzelnes Objekt und `ComplexCollection` für eine Sammlung komplexer Objekte. Für das Array primitiver Werte `Tags` benötigen Sie keines von beiden.
+2. Prüfen Sie mit `GenerateCreateScript()` die Spaltennamen und Datentypen. Dabei wird keine Migration angewendet.
+3. Hängen Sie die vier Abfragen an `Program.cs` an und geben Sie das SQL mit `dotnet run` aus.
 
 ## Abfragen innerhalb des Dokuments mit LINQ
 
-Dies ist der Teil, der es lohnenswert macht, JSON-Spalten statt eines serialisierten Blobs zu verwenden, den Sie im Speicher deserialisieren müssen. Sie filtern, projizieren und ordnen über Eigenschaften *innerhalb* des JSON, und EF übersetzt das zu serverseitigen JSON-Funktionen.
+Jede Abfrage bleibt ein `IQueryable<Blog>`. Mit `ToQueryString()` sehen Sie die Übersetzung, ohne Zeilen abzurufen. Um in einer Anwendung Ergebnisse abzurufen, konfigurieren Sie eine Verbindung und verwenden für die erste Abfrage beispielsweise `await popular.ToListAsync()`.
 
 Das Filtern über einen verschachtelten Skalar liest über `JSON_VALUE` mit einer typisierten `RETURNING`-Klausel:
 
 ```csharp
-// .NET 11, EF Core 11.0.0
-var popular = await context.Blogs
-    .Where(b => b.Details.Viewers > 3)
-    .ToListAsync();
+var popular = context.Blogs
+    .Where(b => b.Details.Viewers > 3);
+Console.WriteLine(popular.ToQueryString());
 ```
 
 ```sql
@@ -110,72 +116,81 @@ FROM [Blogs] AS [b]
 WHERE JSON_VALUE([b].[Details], '$.Viewers' RETURNING int) > 3
 ```
 
-Die `RETURNING int`-Klausel ist das, was den Vergleich als Ganzzahl auf dem Server statt als Stringvergleich erlaubt, was sowohl korrekt als auch indexfreundlich ist.
+`RETURNING int` entspricht dem Typ von `Viewers`. Der Vergleich erfolgt also numerisch.
 
 ### Eine primitive Sammlung durchsuchen: Contains wird zu JSON_CONTAINS
 
-Zu prüfen, ob ein JSON-Array einen Wert enthält, ist die häufigste JSON-Abfrage. Auf SQL Server 2025 übersetzt EF Core 11 `Contains` über eine JSON-gestützte primitive Sammlung zur neuen `JSON_CONTAINS`-Funktion:
+Für dieses Zeichenfolgenliteral, das nicht `null` ist, erzeugt EF Core 11 auf Ebene 170 `JSON_CONTAINS`.
 
 ```csharp
-var tagged = await context.Blogs
-    .Where(b => b.Tags.Contains("ef-core"))
-    .ToListAsync();
+var tagged = context.Blogs
+    .Where(b => b.Tags.Contains("ef-core"));
+Console.WriteLine(tagged.ToQueryString());
 ```
 
 ```sql
 SELECT [b].[Id], [b].[Name], [b].[Tags], [b].[Details]
 FROM [Blogs] AS [b]
-WHERE JSON_CONTAINS([b].[Tags], 'ef-core') = 1
+WHERE JSON_CONTAINS([b].[Tags], N'ef-core') = 1
 ```
 
-Das ersetzt die ältere, langsamere `OPENJSON`-basierte Übersetzung, und `JSON_CONTAINS` kann einen JSON-Index verwenden, falls einer definiert ist. Ich habe diese Übersetzung ausführlich im [Artikel über EF Core 11 und JSON_CONTAINS](/de/2026/04/efcore-11-json-contains-sql-server-2025/) behandelt, einschließlich des Kompatibilitätsebenen-Schalters, der sie aktiviert. Eine scharfe Kante: `JSON_CONTAINS` kann nicht nach null suchen, daher emittiert EF es nur, wenn es beweisen kann, dass eine Seite nicht nullbar ist (eine nicht-null-Konstante oder eine nicht nullbare Spalte oder ein nicht nullbares Element). Wenn es das nicht kann, fällt es auf die `OPENJSON`-Form zurück, damit die Abfrage weiterhin die richtige Antwort liefert.
+EF übergibt hier zwei Argumente. Microsoft nennt in der Referenz zu `JSON_CONTAINS` weiterhin einen Pfad als Pflichtargument und verlangt für einen Arraypfad einen Platzhalter. Prüfen Sie, ob Ihre SQL-Server-Version die gezeigte Form akzeptiert. Wann EF auf `OPENJSON` zurückgreift, erläutert der [Artikel über EF Core 11 und JSON_CONTAINS](/de/2026/04/efcore-11-json-contains-sql-server-2025/).
 
 ### Pfad- und modusspezifische Suche: EF.Functions.JsonContains
 
-Wenn Sie an einem bestimmten Pfad innerhalb des Dokuments suchen oder einen Suchmodus angeben müssen, rufen Sie `JSON_CONTAINS` direkt über `EF.Functions.JsonContains()` auf:
+Übergeben Sie `Details`, um am Pfad `$.Viewers` nach der Zahl `8` zu suchen. Die SQL-Server-Erweiterung `JsonContains` liefert in C# einen `int`, den Sie mit `1` vergleichen. Microsoft führt `JSON_CONTAINS` für SQL Server 2025 als allgemein verfügbar. Die API von EF Core 11.0.0 ist noch experimentell und löst den Compilerfehler `EF9106` aus. Die beiden Pragmas unterdrücken ihn nur für diese Abfrage.
 
 ```csharp
-var rated = await context.Blogs
-    .Where(b => EF.Functions.JsonContains(b.JsonData, 8, "$.Rating") == 1)
-    .ToListAsync();
+#pragma warning disable EF9106
+var eightViewers = context.Blogs
+    .Where(b => EF.Functions.JsonContains(b.Details, 8, "$.Viewers") == 1);
+#pragma warning restore EF9106
+Console.WriteLine(eightViewers.ToQueryString());
 ```
 
 ```sql
-SELECT [b].[Id], [b].[Name], [b].[JsonData]
+SELECT [b].[Id], [b].[Name], [b].[Tags], [b].[Details]
 FROM [Blogs] AS [b]
-WHERE JSON_CONTAINS([b].[JsonData], 8, N'$.Rating') = 1
+WHERE JSON_CONTAINS([b].[Details], 8, N'$.Viewers') = 1
 ```
 
-Es akzeptiert den JSON-Wert, den zu suchenden Wert und optional einen Pfad und einen Suchmodus. Es funktioniert gegen skalare String-Eigenschaften, komplexe Typen und auf JSON gemappte Owned-Entity-Typen.
+Für diesen skalaren Vergleich genügt auch `b.Details.Viewers == 8` ohne die experimentelle API. Der direkte Funktionsaufruf ist sinnvoll, wenn Sie den Pfad oder Suchmodus angeben möchten.
 
 ### Existiert dieser Pfad überhaupt: EF.Functions.JsonPathExists
 
-Neu in EF Core 11, prüft `EF.Functions.JsonPathExists()`, ob ein JSON-Pfad vorhanden ist, und übersetzt zu SQL Servers `JSON_PATH_EXISTS` (verfügbar seit SQL Server 2022). Dies ist das richtige Werkzeug für "Zeilen, bei denen das Dokument ein optionales Feld gesetzt hat":
+`JsonPathExists` liefert in C# einen `bool`. SQL Server unterstützt `JSON_PATH_EXISTS` seit Version 2022. Auch in `{"Description":null}` ist der Schlüssel vorhanden. Wenn Sie einen Wert ungleich `null` benötigen, verwenden Sie `b.Details.Description != null`.
 
 ```csharp
-var withOptional = await context.Blogs
-    .Where(b => EF.Functions.JsonPathExists(b.JsonData, "$.OptionalInt"))
-    .ToListAsync();
+var withDescriptionKey = context.Blogs
+    .Where(b => EF.Functions.JsonPathExists(b.Details, "$.Description"));
+Console.WriteLine(withDescriptionKey.ToQueryString());
 ```
 
 ```sql
-SELECT [b].[Id], [b].[Name], [b].[JsonData]
+SELECT [b].[Id], [b].[Name], [b].[Tags], [b].[Details]
 FROM [Blogs] AS [b]
-WHERE JSON_PATH_EXISTS([b].[JsonData], N'$.OptionalInt') = 1
+WHERE JSON_PATH_EXISTS([b].[Details], N'$.Description') = 1
 ```
 
 ## Innerhalb des Dokuments aktualisieren, ohne es zu laden
 
 Das Schreiben in eine JSON-Spalte hat zwei Modi. Der vertraute ist die Änderungsverfolgung: Sie laden die Entität, mutieren die verschachtelte Eigenschaft, rufen `SaveChanges` auf. EF serialisiert das aktualisierte Dokument und schreibt die Spalte. Das ist für eine Zeile in Ordnung.
 
-Der interessante ist die Massenaktualisierung direkt in der Datenbank. EF Core 10 fügte `ExecuteUpdateAsync`-Unterstützung für JSON hinzu, und sie überträgt sich auf 11. Mit dem obigen Mapping des komplexen Typs können Sie einen Zähler innerhalb des JSON für eine gesamte Ergebnismenge in einem einzigen Roundtrip inkrementieren:
+Speichern Sie dieses Beispiel in einer eigenen Datei. Ein Aufruf mit einem verbundenen Kontext würde `Viewers` für **alle Blogs** erhöhen. Im Offlinebeispiel wird die Methode nur kompiliert.
 
 ```csharp
-await context.Blogs.ExecuteUpdateAsync(s =>
-    s.SetProperty(b => b.Details.Viewers, b => b.Details.Viewers + 1));
+// BlogUpdates.cs
+using Microsoft.EntityFrameworkCore;
+
+public static class BlogUpdates
+{
+    public static Task<int> IncrementAllViewersAsync(BlogsContext context)
+        => context.Blogs.ExecuteUpdateAsync(s =>
+            s.SetProperty(b => b.Details.Viewers, b => b.Details.Viewers + 1));
+}
 ```
 
-Auf SQL Server 2025 verwendet dies die `.modify()`-Funktion des `json`-Typs, sodass der Server nur diese eine Eigenschaft an Ort und Stelle umschreibt, anstatt das gesamte Dokument zu lesen und neu zu serialisieren:
+Das folgende `UPDATE` veranschaulicht `json.modify()` in SQL Server 2025. `ExecuteUpdateAsync` führt die Änderung beim Aufruf sofort aus. Das gezeigte SQL ist daher keine Ausgabe von `ToQueryString()`. Ob der Wert direkt am Speicherort geändert werden kann, hängt vom Wert ab.
 
 ```sql
 UPDATE [b]
@@ -190,6 +205,10 @@ Eine feste Anforderung: `ExecuteUpdate` in JSON funktioniert nur, wenn der Typ a
 Bis EF Core 11 konnten komplexe Typen und JSON-Spalten nicht auf Entity-Typen verwendet werden, die Table-per-Type (TPT)- oder Table-per-Concrete-Type (TPC)-Vererbung nutzten. Diese Einschränkung ist in 11 verschwunden. Sie können eine JSON-Eigenschaft auf einem Basistyp mappen und sie über die gesamte Hierarchie verwenden:
 
 ```csharp
+// Animals.cs
+using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.EntityFrameworkCore;
+
 public abstract class Animal
 {
     public int Id { get; set; }
@@ -206,14 +225,19 @@ public class AnimalDetails
     public DateTime BirthDate { get; set; }
     public string? Veterinarian { get; set; }
 }
-```
 
-```csharp
-protected override void OnModelCreating(ModelBuilder modelBuilder)
+public sealed class AnimalsContext(DbContextOptions<AnimalsContext> options)
+    : DbContext(options)
 {
-    modelBuilder.Entity<Animal>()
-        .UseTptMappingStrategy()
-        .ComplexProperty(a => a.Details, b => b.ToJson());
+    public DbSet<Dog> Dogs => Set<Dog>();
+    public DbSet<Cat> Cats => Set<Cat>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Animal>()
+            .UseTptMappingStrategy()
+            .ComplexProperty(a => a.Details, b => b.ToJson());
+    }
 }
 ```
 
@@ -221,17 +245,17 @@ Wenn Sie ein Domänenmodell mit einer echten Vererbungshierarchie pflegen, ist d
 
 ## Randfälle, die beißen
 
-**Owned- versus komplexe Semantik.** Bei Owned-Entity-Typen wirft das Zuweisen eines Dokuments an ein anderes (`blog.BillingDetails = blog.ShippingDetails`) eine Ausnahme, weil dieselbe Entity-Instanz nicht zweimal verfolgt werden kann. Komplexe Typen werden nach Wert verglichen und zugewiesen, sodass die Zuweisung einfach die Felder kopiert. Wenn Sie für JSON noch bei Owned-Typen sind, beseitigt die Migration zu komplexen Typen eine ganze Kategorie dieser Bugs; das passt gut zur Disziplin, [Records mit EF Core 11 korrekt zu verwenden](/de/2026/04/how-to-use-records-with-ef-core-11-correctly/) für unveränderliche Wertformen.
+**Gemeinsam genutzte Objekte.** `BlogDetails` hat in EF keine eigene Identität, ist aber eine C#-Klasse. Wenn Sie zwei Blogs dieselbe Instanz zuweisen, teilen sich beide eine Referenz. Verwenden Sie getrennte Instanzen oder [unveränderliche Records](/de/2026/04/how-to-use-records-with-ef-core-11-correctly/), um unbeabsichtigte Änderungen zu vermeiden.
 
 **Struct-komplexe Typen können noch nicht in Sammlungen sein.** EF Core 10 fügte `struct`- und `record struct`-Unterstützung für komplexe Typen hinzu, was gut zu ihrer Wertsemantik passt. Aber eine *Sammlung* von Struct-komplexen Typen wird derzeit nicht unterstützt. Verwenden Sie eine Klasse, wenn der verschachtelte Typ in einer Liste lebt.
 
-**Optionale komplexe Typen brauchen eine Pflichteigenschaft.** Ein optionaler (nullbarer) komplexer Typ, der auf JSON gemappt ist, benötigt mindestens eine auf dem Typ definierte Pflichteigenschaft, sonst kann EF ein vollständig-null-Dokument nicht von einem abwesenden unterscheiden.
+**Nullwerte.** `Details` ist erforderlich, daher ist die Spalte `NOT NULL`. Dass `Description` im Dokument `null` sein darf, macht die Spalte nicht optional.
 
-**Die Migration von nvarchar zu json ist automatisch.** Das Anheben der Kompatibilitätsebene auf 170 schreibt vorhandene `nvarchar(max)`-JSON-Spalten bei der nächsten Migration auf den nativen `json`-Typ um. Prüfen Sie diese Migration, bevor Sie sie in der Produktion anwenden; es ist eine Schemaänderung an jeder JSON-Spalte auf einmal.
+**Migrationen.** Wenn Sie die Zielebene in EF auf 170 erhöhen, kann die nächste Migration bestehende JSON-Spalten von `nvarchar(max)` auf `json` umstellen. Prüfen Sie die Migration vor der Anwendung.
 
-**Indizierung.** Ein JSON-Index ist das, was `JSON_CONTAINS` und Pfad-Lookups bei Skalierung schnell macht. Der native `json`-Typ unterstützt `CREATE JSON INDEX`; reine Textspalten nicht. Wenn Ihre JSON-Abfragen heiße Pfade sind, ist der native Typ plus ein Index der Unterschied zwischen einem Seek und einem vollständigen Scan, dieselbe Lektion, die in den [Breaking Changes der Migration von EF Core 6 zu 11](/de/2026/06/migrate-ef-core-6-to-ef-core-11-breaking-changes/) rund um Abfragepläne auftaucht.
+**Indizierung.** SQL Server 2025 unterstützt `CREATE JSON INDEX` für native `json`-Spalten. Prüfen Sie den tatsächlichen Ausführungsplan mit repräsentativen Daten, bevor Sie die Leistung beurteilen. Siehe auch [Abfragepläne bei der Migration von EF Core 6 auf 11](/de/2026/06/migrate-ef-core-6-to-ef-core-11-breaking-changes/).
 
-Die Kurzfassung: Greifen Sie zu `[ComplexType]` plus `ToJson()`, zielen Sie auf SQL Server 2025, damit die Spalte echtes `json` ist, und behandeln Sie das Dokument dann wie jeden anderen Teil Ihres Modells in LINQ. EF Core 11 übersetzt das Filtern, das Array-`Contains`, die Pfadprüfungen und sogar die Massenaktualisierungen zu serverseitigen JSON-Funktionen, sodass das Dokument nie eine Reise in den Speicher antreten muss, nur um abgefragt zu werden.
+Entscheidend ist die Trennung von Spalte und Pfad. Übergeben Sie `b.Details` als Dokument und beginnen Sie den Pfad an dessen Wurzel, etwa mit `$.Viewers`. Das separate Array erreichen Sie über `b.Tags`.
 
 ## Quellen
 
@@ -240,4 +264,3 @@ Die Kurzfassung: Greifen Sie zu `[ComplexType]` plus `ToJson()`, zielen Sie auf 
 - [SQL Server json data type and the modify() method](https://learn.microsoft.com/en-us/sql/t-sql/data-types/json-data-type)
 - [JSON_CONTAINS (Transact-SQL)](https://learn.microsoft.com/en-us/sql/t-sql/functions/json-contains-transact-sql)
 - [JSON_PATH_EXISTS (Transact-SQL)](https://learn.microsoft.com/en-us/sql/t-sql/functions/json-path-exists-transact-sql)
-</content>
