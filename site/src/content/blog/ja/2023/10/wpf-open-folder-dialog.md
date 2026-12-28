@@ -2,7 +2,7 @@
 title: "WPF Open / Select Folder Dialog (.NET 8 の OpenFolderDialog)"
 description: ".NET 8 で WPF に追加された新しい `OpenFolderDialog` を使って、ユーザーにフォルダーを 1 つまたは複数選択してもらう方法を解説します。WinForms の FolderBrowserDialog を流用していた従来の方法に取って代わるものです。"
 pubDate: 2023-10-09
-updatedDate: 2023-11-05
+updatedDate: 2026-12-28
 tags:
   - "dotnet"
   - "dotnet-8"
@@ -14,7 +14,7 @@ translationDate: 2026-05-01
 ---
 .NET 8 では、Windows Presentation Foundation (WPF) に新しい `OpenFolderDialog` が追加されます。これにより、アプリケーションのユーザーがフォルダーを参照し、1 つまたは複数を選択できるようになります。
 
-使い方はシンプルです。新しい `OpenFolderDialog` を作成し、`Title` と `InitialDirectory` を指定します。複数フォルダーの選択を許可したい場合は、`Multiselect` を `true` にしてください。あとは `ShowDialog()` を呼び出せばダイアログが表示されます。
+コードビハインド（`.xaml.cs`）の先頭に、`OpenFolderDialog` 用の `using Microsoft.Win32;` と `Environment` 用の `using System;` を追加します。次のコードを WPF ボタンの `Click` イベントハンドラーに貼り付けてください。
 
 ```cs
 var dialog = new OpenFolderDialog()
@@ -24,29 +24,31 @@ var dialog = new OpenFolderDialog()
     Multiselect = true
 };
 
-string folderName = "";
-if (dialog.ShowDialog() == true)
+if (dialog.ShowDialog() != true)
 {
-    folderName = dialog.FolderName;
+    return;
 }
+
+string[] paths = dialog.FolderNames;
+System.Windows.MessageBox.Show(string.Join(Environment.NewLine, paths));
 ```
 
-ほかのダイアログと同様、ユーザーが **Select Folder** ボタンをクリックした場合は `ShowDialog()` が `true` を返し、そうでなければ `false` を返します。
+**キャンセル** をクリックすると、選択結果を読み取らずに処理を終了します。選択を確定すると、`ShowDialog()` が `true` を返し、メッセージボックスにパスが 1 行に 1 つずつ表示されます。
 
 Open folder ダイアログは、`OpenFileDialog` と同様に、フォルダーの参照と選択に Windows Explorer を使います。そのため、OS によって見た目が異なります。Windows 11 では、次のような感じになります。
 
 [![WPF open folder dialog on Windows 11.](/wp-content/uploads/2023/10/image-1.png)](/wp-content/uploads/2023/10/image-1.png)
 
-出力としては、ユーザーが選択したフォルダーを取得するためのプロパティがいくつか用意されています。単一選択の場合はこちら。
+選択できるフォルダーを 1 つに絞るには、`Multiselect` を既定値の `false` のままにします。`FolderName` でフルパスを、`SafeFolderName` でフォルダー名だけを取得できます。
 
-```cs
-dialog.FolderName -> "C:\Users\test\OneDrive\Documents\Fiddler2"
+```text
+dialog.FolderName -> "C:\Demo\Fiddler2"
 dialog.SafeFolderName -> "Fiddler2"
 ```
 
-複数選択の場合は、こちらが使えます。
+`Multiselect = true` にすると複数のフォルダーを選択できますが、`FolderName` で取得できるのは最初のパスだけです。選択したすべてのフォルダーのパスを取得するには [`FolderNames`](https://github.com/dotnet/wpf/blob/v8.0.0/src/Microsoft.DotNet.Wpf/src/PresentationFramework/Microsoft/Win32/OpenFolderDialog.cs#L152-L192) を、フォルダー名だけを取得するには `SafeFolderNames` を使います。
 
-```cs
-dialog.FolderNames -> [ "C:\Users\test\OneDrive\Documents\Fiddler2", "C:\Users\mariu\OneDrive\Documents\Graphics" ]
+```text
+dialog.FolderNames -> [ "C:\Demo\Fiddler2", "C:\Demo\Graphics" ]
 dialog.SafeFolderNames -> [ "Fiddler2", "Graphics" ]
 ```
