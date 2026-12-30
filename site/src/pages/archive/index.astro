@@ -1,8 +1,11 @@
 ---
+import ArchiveYear from "../../components/ArchiveYear.astro";
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import { t } from "../../i18n";
 import { getPublishedBlogPosts } from "../../lib/blog";
 import type { BlogPost } from "../../lib/blog";
 
+const lang = "en";
 const baseUrl = import.meta.env.BASE_URL;
 
 const allPosts = await getPublishedBlogPosts();
@@ -32,21 +35,6 @@ const years: YearBucket[] = Array.from(byYear.entries())
     return { year, months, total };
   })
   .sort((a, b) => b.year.localeCompare(a.year));
-
-const monthNames = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 ---
 
 <BaseLayout
@@ -61,44 +49,26 @@ const monthNames = [
       {allPosts.length} post{allPosts.length !== 1 ? "s" : ""} across {years.length} year{years.length !== 1 ? "s" : ""}.
     </p>
 
-    <div class="row archive-year-index">
-      {years.map((y) => (
-        <a class="pill" href={`#y-${y.year}`}>
-          {y.year}
-          <span class="tag-count muted">{y.total}</span>
-        </a>
-      ))}
-    </div>
+    {years.length > 0 && (
+      <nav
+        class="row archive-year-index"
+        id="archive-years"
+        tabindex="-1"
+        aria-label={t("archive.years", lang)}
+      >
+        {years.map((y) => (
+          <a class="pill" href={`#y-${y.year}`}>
+            {y.year}
+            <span class="tag-count muted">{y.total}</span>
+          </a>
+        ))}
+      </nav>
+    )}
   </section>
 
   <section class="stack archive-sections" style="margin-top: 24px;">
     {years.map((y) => (
-      <section class="panel card stack archive-year" id={`y-${y.year}`}>
-        <div class="row archive-year-head">
-          <h2 class="h2">{y.year}</h2>
-          <span class="muted">{y.total} post{y.total !== 1 ? "s" : ""}</span>
-        </div>
-        {y.months.map((mb) => (
-          <section class="stack archive-month" id={`y-${y.year}-m-${mb.month}`}>
-            <h3 class="archive-month-head">
-              {monthNames[parseInt(mb.month, 10) - 1]} {y.year}
-              <span class="muted archive-month-count"> &middot; {mb.posts.length}</span>
-            </h3>
-            <ul class="archive-list">
-              {mb.posts.map((post) => (
-                <li class="archive-item">
-                  <span class="archive-date muted">
-                    {post.data.pubDate.toISOString().slice(0, 10)}
-                  </span>
-                  <a class="archive-link" href={`${baseUrl}${post.slug}/`}>
-                    {post.data.title}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </section>
+      <ArchiveYear lang={lang} {...y} />
     ))}
   </section>
 

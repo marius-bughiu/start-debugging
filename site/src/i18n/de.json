@@ -72,6 +72,10 @@
 
   "tags.heading": "Alle Tags",
   "archive.heading": "Archiv",
+  "archive.years": "Archiv nach Jahren",
+  "archive.chooseMonth": "Monat wählen ({year})",
+  "archive.monthLink": "{month} ({count}) – Beiträge aus {year}",
+  "archive.backToYears": "Zur Jahresauswahl",
 
   "pillars.heading": "Themen",
   "pillars.blurb": "Kuratierte Themenindizes, die alle Beiträge zu einem Thema an einem Ort zusammenfassen. Jedes Thema bündelt Beiträge per Tag, sodass die Liste aktuell bleibt, sobald neue Beiträge erscheinen.",

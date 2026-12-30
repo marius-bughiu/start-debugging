@@ -72,6 +72,10 @@
 
   "tags.heading": "すべてのタグ",
   "archive.heading": "アーカイブ",
+  "archive.years": "年別アーカイブ",
+  "archive.chooseMonth": "{year}年の月別一覧",
+  "archive.monthLink": "{year}年{month} ({count})",
+  "archive.backToYears": "年の一覧に戻る",
 
   "pillars.heading": "まとめ",
   "pillars.blurb": "テーマごとに関連記事を一箇所に集めたインデックスです。各まとめはタグで記事を自動的に収集するため、新しい記事が公開されるとリストは自動的に更新されます。",
