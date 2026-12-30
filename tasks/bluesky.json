@@ -46,5 +46,9 @@
   {
     "slug": "2026/10/split-a-long-running-task-across-agents-with-a-cursor-projects-coordinator",
     "text": "Cursor Projects: seed shared Context with conventions and a slice ledger so worker 40 starts as warm as worker 1. Full setup."
+  },
+  {
+    "slug": "2026/12/how-to-parse-a-multipart-response-from-httpresponsemessage-in-dotnet",
+    "text": "HttpClient never parses a multipart response for you. MultipartReader does, and it streams a 200 MB part in 66 MB of RAM."
   }
 ]
