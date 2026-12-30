@@ -204,7 +204,7 @@ Source of high-intent topics for `content-strategy/agents-prompt.md` (the AI cod
 - Copilot local sandbox vs cloud sandbox vs a dev container: how much isolation each gives an agent → slug: 2026/10/copilot-local-sandbox-vs-cloud-sandbox-vs-dev-container
 - Claude Haiku 5.5 vs Sonnet 5.5 vs Opus 5.5 for coding-agent subagents: picking a model per role → slug: 2026/10/claude-haiku-5-5-vs-sonnet-5-5-vs-opus-5-5-for-coding-agent-subagents
 - Specialist A2A agents vs distributed skills over MCP: when to collapse agents into skills → slug: 2026/10/specialist-a2a-agents-vs-distributed-skills-over-mcp
-- On-demand compaction vs message threads vs client-side summarization for long Claude agent conversations
+- On-demand compaction vs message threads vs client-side summarization for long Claude agent conversations → slug: 2026/12/on-demand-compaction-vs-message-threads-vs-client-side-summarization
 - Cursor Agent SDK vs Claude Agent SDK vs GitHub Copilot SDK for building a PR-review bot
 - AG-UI vs A2A vs MCP: which protocol connects an agent to a user interface
 - Copilot Automations vs GitHub Agentic Workflows: which to use for repo automation now both are GA
