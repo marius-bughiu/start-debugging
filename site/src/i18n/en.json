@@ -75,6 +75,10 @@
 
   "tags.heading": "All tags",
   "archive.heading": "Archive",
+  "archive.years": "Archive by year",
+  "archive.chooseMonth": "Jump to a month in {year}",
+  "archive.monthLink": "{month} ({count}) – posts from {year}",
+  "archive.backToYears": "Back to years",
 
   "pillars.heading": "Pillars",
   "pillars.blurb": "Curated topic indexes that collect every post about a theme in one place. Each pillar pulls posts by tag, so the list stays current as new posts land.",

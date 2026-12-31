@@ -1,6 +1,6 @@
 ---
-title: "Os tipos union do C# 15 chegaram: type unions são entregues no .NET 11 Preview 2"
-description: "C# 15 introduz a palavra-chave union para type unions com correspondência de padrões exaustiva e conversões implícitas. Disponível agora no .NET 11 Preview 2."
+title: "Os tipos de união do C# 15 chegam com o .NET 11 Preview 2"
+description: "Teste as uniões do C# 15 no .NET 11. Veja quando o compilador emite o aviso CS8509, como tratar valores padrão e por que a ordem dos padrões importa."
 pubDate: 2026-04-08
 tags:
   - "csharp"
@@ -13,62 +13,80 @@ translatedBy: "claude"
 translationDate: 2026-04-25
 ---
 
-Depois de anos de propostas, workarounds, e bibliotecas de terceiros como `OneOf`, C# 15 entrega a palavra-chave `union` no [.NET 11 Preview 2](https://devblogs.microsoft.com/dotnet/csharp-15-union-types/). Estes são **type unions**: eles compõem tipos existentes em um único tipo fechado com correspondência de padrões exaustiva forçada pelo compilador. Sem classes base, sem padrão visitor, sem adivinhação em runtime.
+O C# 15 introduziu a palavra-chave `union` no [.NET 11 Preview 2](https://devblogs.microsoft.com/dotnet/csharp-15-union-types/). Nessa versão preliminar, era preciso configurar `<LangVersion>preview</LangVersion>` e declarar `UnionAttribute` e `IUnion` no projeto.
 
-## Como se parecem os type unions
+> **28 de dezembro de 2026 · Versão estável do .NET 11** — Projetos que têm `net11.0` como destino [usam o C# 15 por padrão](https://devblogs.microsoft.com/dotnet/announcing-dotnet-11/). O runtime [inclui `UnionAttribute` e a interface não genérica `IUnion`](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/union) no namespace `System.Runtime.CompilerServices`. Você pode remover a configuração da versão preliminar e as duas declarações locais.
 
-Um union declara que um valor é exatamente um de um conjunto fixo de tipos:
+## Primeiros passos
 
-```csharp
-public union Shape(Circle, Rectangle, Triangle);
-```
+Com o [SDK do .NET 11](https://dotnet.microsoft.com/download/dotnet/11.0), execute `dotnet new console -n Unions -f net11.0` e depois `cd Unions`.
 
-`Shape` pode conter um `Circle`, um `Rectangle`, ou um `Triangle`, e nada mais. O compilador gera conversões implícitas a partir de cada tipo caso, então a atribuição é direta:
+Substitua o conteúdo de `Program.cs` por **um exemplo de cada vez**. Para testar cada exemplo, execute `dotnet build -warnaserror` e, em seguida, `dotnet bin/Debug/net11.0/Unions.dll`.
+
+## Como declarar uma união
+
+Uma união define quais tipos um valor pode assumir. A união `Shape` aceita `Circle`, `Rectangle` e `Triangle`. Como a conversão de cada um deles para `Shape` é implícita, você pode atribuir um `Circle` diretamente a uma variável do tipo `Shape` e passá-la para `Area`.
 
 ```csharp
 Shape shape = new Circle(Radius: 5.0);
-```
+Console.WriteLine(Area(shape));
+Console.WriteLine(Area(default) is null);
 
-Sem cast explícito, sem método de fábrica. A conversão simplesmente funciona.
-
-## Correspondência de padrões exaustiva
-
-O verdadeiro retorno vem no consumo. Uma expressão `switch` sobre um union deve lidar com cada caso, ou o compilador dá erro:
-
-```csharp
-double Area(Shape shape) => shape switch
+static double? Area(Shape shape) => shape switch
 {
     Circle c    => Math.PI * c.Radius * c.Radius,
     Rectangle r => r.Width * r.Height,
     Triangle t  => 0.5 * t.Base * t.Height,
+    null        => null,
 };
+
+public sealed record Circle(double Radius);
+public sealed record Rectangle(double Width, double Height);
+public sealed record Triangle(double Base, double Height);
+public union Shape(Circle, Rectangle, Triangle);
 ```
 
-Sem necessidade de ramo default. Se você depois adicionar `Polygon` ao union, cada `switch` que não o trate quebrará em tempo de compilação. Essa é a garantia de segurança que hierarquias de classe e `OneOf<T1, T2>` não podem fornecer no nível da linguagem.
+O programa exibe a área (cerca de 78,54) e depois `True`. O compilador gera uma estrutura para `Shape`. Mesmo que nenhum dos três tipos tenha sido declarado como anulável, `default(Shape)` contém `null`. Ao retornar `null`, `Area` diferencia a ausência de uma figura de uma figura com área zero.
 
-## Unions podem carregar lógica
+## Quando o `switch` cobre todos os casos
 
-Você não está limitado a uma declaração de uma única linha. Unions suportam métodos, propriedades, e genéricos:
+Se você remover o caso `null`, o método ainda compila sem avisos, mas `Area(default)` [lança uma exceção `SwitchExpressionException`](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/switch-expression#nonexhaustive-switch-expressions).
+
+Declare `public sealed record Polygon(int Sides);` e adicione `Polygon` à lista de tipos de `Shape` sem alterar `Area`. Por padrão, `dotnet build` conclui a compilação, mas emite o aviso [`CS8509`](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/pattern-matching-warnings). Nessa versão, a chamada `Area(new Polygon(5))` lança `SwitchExpressionException`.
+
+Execute `dotnet build -warnaserror --no-incremental` para forçar uma nova compilação e tratar o aviso como erro. Se você trocar o último padrão, `null`, por `_`, ele também aceitará `Polygon` e o compilador deixará de avisar que falta esse caso.
+
+## Métodos em uma união
+
+Dentro de `Result<T>`, use `this` na expressão `switch` para que o compilador reconheça os tipos da união. A propriedade `Value` gerada pelo compilador é do tipo `object?`. Com `Value switch`, o compilador emite o aviso CS8509 mesmo que você inclua o caso `null`.
 
 ```csharp
+Result<int> ok = 42;
+Result<object> failed = new ErrorInfo(404, "Missing");
+Result<string?> empty = (string?)null;
+
+Console.WriteLine(ok.Describe());
+Console.WriteLine(failed.Describe());
+Console.WriteLine(empty.Describe());
+Console.WriteLine(default(Result<int>).Describe());
+
+public sealed record ErrorInfo(int Code, string Message);
+
 public union Result<T>(T, ErrorInfo)
 {
-    public string Describe() => Value switch
+    public string Describe() => this switch
     {
-        T val       => $"Success: {val}",
+        null        => "Empty",
         ErrorInfo e => $"Error {e.Code}: {e.Message}",
+        T value     => $"Success: {value}",
     };
 }
 ```
 
-A propriedade `Value` dá acesso à instância subjacente. Combinada com genéricos, isso faz com que padrões `Result<T>` sejam de primeira classe sem dependências externas.
+As duas primeiras linhas exibem `Success: 42` e `Error 404: Missing`. Tanto o valor nulo explícito quanto `default(Result<int>)` resultam em `Empty`.
 
-## Como isto difere da proposta anterior
+O `switch` escolhe o primeiro padrão que corresponde ao valor. Em `Result<object>`, o padrão `T value` também aceita um `ErrorInfo`. Como o método verifica `ErrorInfo` antes de `T`, ele trata todo `ErrorInfo` como erro. Se uma operação bem-sucedida também puder retornar um `ErrorInfo`, encapsule os resultados de sucesso em um registro separado, como `Success<T>`.
 
-Em janeiro de 2026, [cobrimos a proposta de unions discriminadas](/pt-br/2026/01/csharp-proposal-discriminated-unions/) que definia membros dentro do próprio union (mais próximo aos enums de F# ou Rust). O design entregue do C# 15 toma uma direção diferente: **type unions compõem tipos existentes** em vez de declarar novos inline. Isso significa que seus `Circle`, `Rectangle`, e `Triangle` são classes ou records regulares que você já tem. O union apenas os agrupa.
+## O que mudou em relação à proposta anterior
 
-## Começando
-
-Instale o [SDK do .NET 11 Preview 2](https://dotnet.microsoft.com/download/dotnet/11.0), mire `net11.0`, e defina `<LangVersion>preview</LangVersion>` no seu arquivo de projeto. Note que no Preview 2, o `UnionAttribute` e a interface `IUnion<T>` ainda não estão no runtime: você precisa declará-los no seu projeto. Previews posteriores os incluirão de fábrica.
-
-Type unions são a maior adição ao sistema de tipos do C# desde os tipos de referência anuláveis. Se você tem modelado relações "um-de" com árvores de herança ou hacks de tupla, agora é um bom momento para prototipar com a coisa de verdade.
+No [exemplo da proposta de janeiro de 2026](/pt-br/2026/01/csharp-proposal-discriminated-unions/), `Success` e `Error` eram declarados dentro da união. No C# 15, os tipos são declarados separadamente. Você pode usar `Circle` de forma independente ou como parte de `Shape`.

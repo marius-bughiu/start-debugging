@@ -75,6 +75,10 @@
 
   "tags.heading": "Todas as tags",
   "archive.heading": "Arquivo",
+  "archive.years": "Arquivo por ano",
+  "archive.chooseMonth": "Ir para um mês de {year}",
+  "archive.monthLink": "{month} ({count}) – artigos de {year}",
+  "archive.backToYears": "Voltar à lista de anos",
 
   "pillars.heading": "Pilares",
   "pillars.blurb": "Índices curados que reúnem em um só lugar todos os posts sobre um tema. Cada pilar agrupa posts por tag, então a lista se mantém atualizada à medida que novos posts são publicados.",

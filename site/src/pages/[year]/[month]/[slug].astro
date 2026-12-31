@@ -1,4 +1,5 @@
 ---
+import ArticleBack from "../../../components/ArticleBack.astro";
 import ArticleSubscribe from "../../../components/ArticleSubscribe.astro";
 import BaseLayout from "../../../layouts/BaseLayout.astro";
 import TableOfContents from "../../../components/TableOfContents.astro";
@@ -163,7 +164,7 @@ const related = await getRelatedPosts(post, 4);
       <Giscus post={post} />
 
       <div class="row" style="margin-top: 14px;">
-        <a class="pill" href={baseUrl}>&lt; Back</a>
+        <ArticleBack lang={lang} />
       </div>
     </div>
   </div>

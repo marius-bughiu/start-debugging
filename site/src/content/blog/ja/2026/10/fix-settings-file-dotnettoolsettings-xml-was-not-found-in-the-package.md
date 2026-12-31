@@ -16,7 +16,7 @@ translatedBy: "claude"
 translationDate: 2026-10-12
 ---
 
-パッケージが壊れていることはほとんどなく、NuGet キャッシュをクリアしても解決しません。このメッセージは、`dotnet tool install` を実行している SDK が、使用を許可された `tools/<tfm>/` フォルダーを見つけられなかったことを意味します。よくある原因は、SDK 自体よりも新しい .NET だけを対象にビルドされたツールです。たとえば SDK 8 や 9 で `dotnet-ef` 10.0.0/10.0.1 や 11.0 をインストールする場合が該当します。インストールが失敗するフォルダーで `dotnet --version` を実行してください。そのうえで、ツールの対象フレームワークと同じかそれより新しい SDK に移行するか、古い `tools/` フォルダーを含むツールのバージョンを固定します(`dotnet-ef` 10.0.2 以降は再び `net8.0` を含んでいます)。パッケージがそもそも .NET ツールではない場合(`Microsoft.EntityFrameworkCore.Tools`、`Microsoft.EntityFrameworkCore.Design`)は、代わりに `dotnet-ef` をインストールしてください。以下の内容はすべて、2026-10-12 に macOS arm64 上の SDK 8.0.425、9.0.318、10.0.302 を使い、実際の nuget.org に対して再現したものです。
+パッケージが壊れていることはほとんどなく、NuGet キャッシュをクリアしても解決しません。このメッセージは、`dotnet tool install` を実行している SDK が、使用を許可された `tools/<tfm>/` フォルダーを見つけられなかったことを意味します。よくある原因は、SDK 自体よりも新しい .NET だけを対象にビルドされたツールです。たとえば SDK 8 や 9 で `dotnet-ef` 10.0.0/10.0.1 や 11.0 をインストールする場合が該当します。インストールが失敗するフォルダーで `dotnet --version` を実行してください。そのうえで、ツールの対象フレームワークと同じかそれより新しい SDK に移行するか、古い `tools/` フォルダーを含み、プロジェクトにも適合するツールのバージョンに固定します。パッケージがそもそも .NET ツールではない場合(`Microsoft.EntityFrameworkCore.Tools`、`Microsoft.EntityFrameworkCore.Design`)は、代わりに `dotnet-ef` をインストールしてください。元の検証は 2026-10-12 に macOS arm64 上で SDK 8.0.425、9.0.318、10.0.302 を使い、nuget.org から直接パッケージを取得して行われました。
 
 ## エラーの状況
 
@@ -65,7 +65,7 @@ SDK 9.0.318 は .NET 9 ランタイム上で動作するため、`net9.0` を要
 これらのコマンドは `--tool-path` を使うため、グローバルツールフォルダーには影響しません。各ブロックは、それを実行した SDK のバージョンを示しています。
 
 ```bash
-# SDK 9.0.318 (also identical on SDK 8.0.425)
+# 2026-10-12, SDK 9.0.318 (also identical on SDK 8.0.425)
 dotnet tool install dotnet-ef --version 10.0.1 --tool-path ./tools
 # Settings file 'DotnetToolSettings.xml' was not found in the package.  exit 1
 
@@ -79,7 +79,7 @@ dotnet tool install dotnet-ef --tool-path ./tools
 # Tool 'dotnet-ef' (version '10.0.12') was successfully installed.  exit 0
 ```
 
-最後の行が重要です。バージョンを指定しない `dotnet tool install dotnet-ef` は現在 10.0.12 に解決され、SDK 8 と 9 でも動作します。失敗が現れるのはバージョンを固定している場合だけで、たとえば `dotnet-tools.json` マニフェストや、2025 年 11 月に書かれた CI スクリプトがそうです。nuget.org で確認した各 `dotnet-ef` バージョンの `tools/` 構成は次のとおりです。
+2026 年 10 月 12 日の検証では、最後のコマンドで SDK 8 と 9 のどちらでも [10.0.12](https://www.nuget.org/packages/dotnet-ef/10.0.12) がインストールされました。表は当日のインストール結果です。
 
 | dotnet-ef バージョン | tools フォルダー | SDK 8 / 9 でインストール可能 | SDK 10 でインストール可能 |
 |---|---|---|---|
@@ -88,6 +88,8 @@ dotnet tool install dotnet-ef --tool-path ./tools
 | 10.0.0, 10.0.1 | `tools/net10.0/any/` | **いいえ** | はい |
 | 10.0.2 to 10.0.12 | `tools/net8.0/any/` | はい | はい |
 | 11.0.0-rc.1.26425.128 | `tools/net10.0/any/` | **いいえ** | はい |
+
+`--version` を省略すると、[新規インストールでは、設定されたパッケージソースから最新の安定版が選ばれます](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-tool-install)。NuGet.org では 2026 年 11 月 10 日に 11 系初の安定版 [dotnet-ef 11.0.0](https://www.nuget.org/packages/dotnet-ef/11.0.0) が公開され、2026 年 12 月 28 日時点の最新安定版は 12 月 8 日に公開された [11.0.1](https://www.nuget.org/packages/dotnet-ef/11.0.1) でした。どちらのパッケージにも `tools/net10.0/any/` しかありません。SDK 8 と 9 の既定のフレームワーク選択では該当するフォルダーがないため、**バージョンを固定しなくてもインストールが失敗することがあります**。
 
 メジャーバージョンが 1 つ上でも同じことが起きます。簡単なツールを再パッケージして唯一のフォルダーを `tools/net11.0/any/` にしたところ、SDK 10.0.302 は同一のメッセージで拒否しました。SDK 10 の `dotnet dnx` も、同じパッケージに対して "Unhandled exception" 形式を出力しました。
 
@@ -122,15 +124,17 @@ cat global.json 2>/dev/null
 
 ### 3. SDK を変更できない場合: 互換性のあるフォルダーを持つツールのバージョンを固定する
 
-`dotnet-ef` の場合、10.0.2 以降のどのビルドも `tools/net8.0/` を含んでおり、SDK 8 と 9 でインストールできます。
+[`dotnet-ef` のメジャーバージョンをプロジェクトの EF Core ランタイムパッケージに合わせてください](https://learn.microsoft.com/en-us/ef/core/get-started/overview/install#get-the-net-cli-tools)。プロジェクトもビルドできる SDK を選びます。[EF Core 10](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/whatsnew) の対象は `net10.0` です。[EF Core 11](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-11.0/whatsnew) の対象は `net11.0` なので、ツールのバージョン 11.0.1 が `net10.0` 向けでも、プロジェクトのビルドには .NET 11 SDK が必要です。
+
+たとえば EF Core 10.0.12 を使うプロジェクトでは、`dotnet-ef` を 10.0.12 に固定できます。このツールの対象フォルダーは `tools/net8.0/any/` だけです。
 
 ```bash
-# SDK 8.0.425 or 9.0.318
+# EF Core 10.0.12
 dotnet tool install --global dotnet-ef --version 10.0.12
 ```
 
 ```json
-// .config/dotnet-tools.json, works with SDK 8, 9 and 10
+// .config/dotnet-tools.json
 {
   "version": 1,
   "isRoot": true,
@@ -196,7 +200,7 @@ CLI ツールは `dotnet-ef` です。`Microsoft.EntityFrameworkCore.Design` は
 
 **インストールは成功したのに `dotnet ef` が "not found" になる場合。** これはパッケージではなく `PATH` の問題です。[fixing "dotnet ef" not found](/ja/2023/06/how-to-fix-command-dotnet-ef-not-found/) を参照してください。
 
-**ツール作者は、ユーザーのためにこれを避けられます。** ツールをマルチターゲットにし(`<TargetFrameworks>net8.0;net10.0</TargetFrameworks>` と `<PackAsTool>true</PackAsTool>`)、古い SDK が実行できるフォルダーを見つけられるようにします。`dotnet-ef` は 10.0.2 以降でそうしています。RID 固有ツールについては、Andrew Lock が、古い SDK 向けのフレームワーク依存ビルドも含む妥協案のルートパッケージを紹介しています。SDK チームもこのメッセージがわかりにくいことは認めています。[dotnet/sdk#38172](https://github.com/dotnet/sdk/issues/38172) と [dotnet/sdk#51878](https://github.com/dotnet/sdk/issues/51878) は、執筆時点でどちらもまだオープンのままです。
+**ツール作者は、ユーザーのためにこれを避けられます。** ツールをマルチターゲットにし(`<TargetFrameworks>net8.0;net10.0</TargetFrameworks>` と `<PackAsTool>true</PackAsTool>`)、古い SDK が実行できるフォルダーを見つけられるようにします。RID 固有ツールについては、Andrew Lock が、古い SDK 向けのフレームワーク依存ビルドも含む妥協案のルートパッケージを紹介しています。SDK チームもこのメッセージがわかりにくいことは認めています。[dotnet/sdk#38172](https://github.com/dotnet/sdk/issues/38172) と [dotnet/sdk#51878](https://github.com/dotnet/sdk/issues/51878) は、執筆時点でどちらもまだオープンのままです。
 
 ## 関連記事
 

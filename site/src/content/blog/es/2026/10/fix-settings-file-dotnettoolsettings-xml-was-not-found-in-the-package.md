@@ -16,7 +16,7 @@ translatedBy: "claude"
 translationDate: 2026-10-12
 ---
 
-Casi nunca el paquete está roto, y limpiar la caché de NuGet no ayudará. Este mensaje significa que el SDK que ejecuta `dotnet tool install` no encontró ninguna carpeta `tools/<tfm>/` que pueda usar. La causa habitual es una herramienta compilada solo para un .NET más nuevo que el propio SDK, por ejemplo `dotnet-ef` 10.0.0/10.0.1 o 11.0 en el SDK 8 o 9. Ejecuta `dotnet --version` en la carpeta donde falla la instalación. Luego pasa a un SDK al menos tan nuevo como el framework de destino de la herramienta, o fija una versión de la herramienta que incluya una carpeta `tools/` más antigua (`dotnet-ef` 10.0.2 y posteriores vuelven a incluir `net8.0`). Si el paquete no es una herramienta de .NET en absoluto (`Microsoft.EntityFrameworkCore.Tools`, `Microsoft.EntityFrameworkCore.Design`), instala `dotnet-ef` en su lugar. Todo lo que sigue se reprodujo el 2026-10-12 con los SDK 8.0.425, 9.0.318 y 10.0.302 en macOS arm64, contra nuget.org en vivo.
+Casi nunca el paquete está roto, y limpiar la caché de NuGet no ayudará. Este mensaje significa que el SDK que ejecuta `dotnet tool install` no encontró ninguna carpeta `tools/<tfm>/` que pueda usar. La causa habitual es una herramienta compilada solo para un .NET más nuevo que el propio SDK, por ejemplo `dotnet-ef` 10.0.0/10.0.1 o 11.0 en el SDK 8 o 9. Ejecuta `dotnet --version` en la carpeta donde falla la instalación. Luego pasa a un SDK al menos tan nuevo como el framework de destino de la herramienta, o fija una versión de la herramienta que incluya una carpeta `tools/` más antigua y sea adecuada para tu proyecto. Si el paquete no es una herramienta de .NET en absoluto (`Microsoft.EntityFrameworkCore.Tools`, `Microsoft.EntityFrameworkCore.Design`), instala `dotnet-ef` en su lugar. Las pruebas originales se realizaron el 2026-10-12 con los SDK 8.0.425, 9.0.318 y 10.0.302 en macOS arm64 y paquetes obtenidos directamente de nuget.org.
 
 ## El error en contexto
 
@@ -65,7 +65,7 @@ Así que hay tres causas reales detrás de una misma cadena, ordenadas por frecu
 Estos comandos usan `--tool-path` para que nada toque tu carpeta global de herramientas. Cada bloque muestra la versión del SDK que lo ejecutó.
 
 ```bash
-# SDK 9.0.318 (also identical on SDK 8.0.425)
+# 2026-10-12, SDK 9.0.318 (also identical on SDK 8.0.425)
 dotnet tool install dotnet-ef --version 10.0.1 --tool-path ./tools
 # Settings file 'DotnetToolSettings.xml' was not found in the package.  exit 1
 
@@ -79,7 +79,7 @@ dotnet tool install dotnet-ef --tool-path ./tools
 # Tool 'dotnet-ef' (version '10.0.12') was successfully installed.  exit 0
 ```
 
-La última línea importa. El `dotnet tool install dotnet-ef` simple se resuelve hoy a 10.0.12 y funciona en los SDK 8 y 9. El fallo solo aparece cuando se fija una versión, por ejemplo en un manifiesto `dotnet-tools.json` o en un script de CI escrito en noviembre de 2025. Esta es la estructura de `tools/` de cada versión de `dotnet-ef` que revisé en nuget.org:
+El 12 de octubre de 2026, el último comando instaló la versión [10.0.12](https://www.nuget.org/packages/dotnet-ef/10.0.12) con los SDK 8 y 9. La tabla muestra los resultados de instalación de ese día.
 
 | versión de dotnet-ef | carpeta tools | Se instala en SDK 8 / 9 | Se instala en SDK 10 |
 |---|---|---|---|
@@ -88,6 +88,8 @@ La última línea importa. El `dotnet tool install dotnet-ef` simple se resuelve
 | 10.0.0, 10.0.1 | `tools/net10.0/any/` | **no** | sí |
 | 10.0.2 a 10.0.12 | `tools/net8.0/any/` | sí | sí |
 | 11.0.0-rc.1.26425.128 | `tools/net10.0/any/` | **no** | sí |
+
+Sin `--version`, [una instalación nueva selecciona la última versión estable](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-tool-install) de los orígenes configurados. La primera versión estable de la serie 11, [dotnet-ef 11.0.0](https://www.nuget.org/packages/dotnet-ef/11.0.0), se publicó en NuGet.org el 10 de noviembre de 2026. A fecha de 28 de diciembre de 2026, la última versión estable era la [11.0.1](https://www.nuget.org/packages/dotnet-ef/11.0.1), publicada el 8 de diciembre. Ambos paquetes solo incluyen `tools/net10.0/any/`. Con la selección predeterminada del framework, los SDK 8 y 9 no encuentran una carpeta compatible, así que **la instalación también puede fallar sin fijar una versión**.
 
 Lo mismo ocurre una versión mayor más arriba. Reempaqueté una herramienta trivial para que su única carpeta fuera `tools/net11.0/any/`, y el SDK 10.0.302 la rechazó con el mismo mensaje. `dotnet dnx` en el SDK 10 imprimió la forma "Unhandled exception" para el mismo paquete.
 
@@ -122,15 +124,17 @@ Un SDK de .NET 10 compila proyectos `net8.0` y `net9.0` sin ningún cambio, así
 
 ### 3. Si no puedes cambiar el SDK: fija una versión de la herramienta con una carpeta compatible
 
-Para `dotnet-ef`, cualquier compilación 10.0.2 o posterior incluye `tools/net8.0/` y se instala en los SDK 8 y 9:
+[Usa la misma versión principal de `dotnet-ef` que la de los paquetes de runtime de EF Core del proyecto](https://learn.microsoft.com/en-us/ef/core/get-started/overview/install#get-the-net-cli-tools). Elige un SDK que también pueda compilar el proyecto. [EF Core 10](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/whatsnew) tiene como destino `net10.0`. [EF Core 11](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-11.0/whatsnew) tiene como destino `net11.0` y requiere el SDK de .NET 11 para compilar el proyecto, aunque la versión 11.0.1 de la herramienta tenga como destino `net10.0`.
+
+Por ejemplo, en un proyecto con EF Core 10.0.12 puedes fijar `dotnet-ef` en la versión 10.0.12. La herramienta solo incluye `tools/net8.0/any/`.
 
 ```bash
-# SDK 8.0.425 or 9.0.318
+# EF Core 10.0.12
 dotnet tool install --global dotnet-ef --version 10.0.12
 ```
 
 ```json
-// .config/dotnet-tools.json, works with SDK 8, 9 and 10
+// .config/dotnet-tools.json
 {
   "version": 1,
   "isRoot": true,
@@ -196,7 +200,7 @@ La herramienta de CLI es `dotnet-ef`. Agrega `Microsoft.EntityFrameworkCore.Desi
 
 **La instalación funcionó pero `dotnet ef` "no se encuentra".** Eso es un problema de `PATH`, no del paquete. Consulta [cómo arreglar "dotnet ef" not found](/es/2023/06/how-to-fix-command-dotnet-ef-not-found/).
 
-**Los autores de herramientas pueden evitarles esto a sus usuarios.** Haz que la herramienta tenga varios destinos (`<TargetFrameworks>net8.0;net10.0</TargetFrameworks>` con `<PackAsTool>true</PackAsTool>`) para que los SDK antiguos encuentren una carpeta que puedan ejecutar, como hizo `dotnet-ef` desde la 10.0.2. Para las herramientas específicas de RID, Andrew Lock documenta un paquete raíz de compromiso que también incluye una compilación dependiente del framework para los SDK antiguos. El equipo del SDK coincide en que el mensaje no ayuda. [dotnet/sdk#38172](https://github.com/dotnet/sdk/issues/38172) y [dotnet/sdk#51878](https://github.com/dotnet/sdk/issues/51878) siguen abiertos al momento de escribir esto.
+**Los autores de herramientas pueden evitarles esto a sus usuarios.** Haz que la herramienta tenga varios destinos (`<TargetFrameworks>net8.0;net10.0</TargetFrameworks>` con `<PackAsTool>true</PackAsTool>`) para que los SDK antiguos encuentren una carpeta que puedan ejecutar. Para las herramientas específicas de RID, Andrew Lock documenta un paquete raíz de compromiso que también incluye una compilación dependiente del framework para los SDK antiguos. El equipo del SDK coincide en que el mensaje no ayuda. [dotnet/sdk#38172](https://github.com/dotnet/sdk/issues/38172) y [dotnet/sdk#51878](https://github.com/dotnet/sdk/issues/51878) siguen abiertos al momento de escribir esto.
 
 ## Relacionado
 

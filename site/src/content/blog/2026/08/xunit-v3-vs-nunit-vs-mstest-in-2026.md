@@ -178,7 +178,9 @@ uses 'Microsoft.Testing.Platform, Version=1.8.1.0' which has a higher version th
 assembly 'Microsoft.Testing.Platform' with identity 'Microsoft.Testing.Platform, Version=1.7.3.0'
 ```
 
-NUnit3TestAdapter 5.1.0 is compiled against Microsoft.Testing.Platform 1.8.1, but nothing in the package graph declares that dependency, so the version the SDK injects wins: 1.7.3. The project does not build. The fix is to pin both platform assemblies yourself:
+NUnit3TestAdapter 5.1.0 is compiled against Microsoft.Testing.Platform 1.8.1, but nothing in the package graph declares that dependency, so the version the SDK injects wins: 1.7.3. The project does not build.
+
+Pin both platform assemblies in the NUnit `.csproj`. This XML is a fragment. Put both groups directly inside the existing `<Project Sdk="Microsoft.NET.Sdk">` element and update any matching entries in place.
 
 ```xml
 <!-- NUnit 4.6.1 + NUnit3TestAdapter 5.1.0 on .NET SDK 10.0.201 -->
@@ -198,21 +200,34 @@ NUnit3TestAdapter 5.1.0 is compiled against Microsoft.Testing.Platform 1.8.1, bu
 
 Both pins are needed. Adding only `Microsoft.Testing.Platform` clears the error but leaves an MSB3277 conflict warning on `Microsoft.Testing.Extensions.VSTestBridge`. With both, the build is clean.
 
-The equivalent xUnit v3 and MSTest 4 projects need no pinning at all, because both frameworks own their platform dependency end to end:
+The xUnit v3 and MSTest 4 projects in this comparison needed no extra platform pins. For xUnit, save this complete file as `Tests.csproj` in an empty directory.
 
 ```xml
-<!-- xunit.v3 3.2.2 on .NET SDK 10.0.201: this is the whole file -->
-<PropertyGroup>
-  <TargetFramework>net10.0</TargetFramework>
-  <OutputType>Exe</OutputType>
-  <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
-</PropertyGroup>
-<ItemGroup>
-  <PackageReference Include="xunit.v3" Version="3.2.2" />
-</ItemGroup>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+  </ItemGroup>
+</Project>
 ```
 
-That single `PackageReference` is the cleanest story of the three. NUnit's runner is a bridge over VSTest wearing an MTP coat, and you can feel the seam. It also shows up in the CLI: xUnit v3 uses its own query language with a single dash (`-filter "/*/*/FailingTests/*"`), while the NUnit runner takes VSTest syntax (`--filter "FullyQualifiedName~FailingTests"`) and MSTest takes MTP graph queries. Three frameworks on one platform, three filter dialects.
+Save this code as `SmokeTests.cs` alongside `Tests.csproj`. From that directory, `dotnet run` should report one passing test.
+
+```csharp
+public class SmokeTests
+{
+    [Xunit.Fact]
+    public void AddsTwoNumbers() => Xunit.Assert.Equal(4, 2 + 2);
+}
+```
+
+[xunit.v3 3.2.2](https://www.nuget.org/packages/xunit.v3/3.2.2) brings in Microsoft.Testing.Platform (MTP) v1. With the .NET 10 SDK in its default VSTest mode, `TestingPlatformDotnetTestSupport` lets [`dotnet test`](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-with-dotnet-test) run the tests through MTP. Running the executable directly or via `dotnet run` uses xUnit’s own CLI by default. To use the MTP CLI for direct runs too, set `UseMicrosoftTestingPlatformRunner` to `true` in `PropertyGroup`.
+
+That single `PackageReference` is the cleanest story of the three. NUnit's runner is a bridge over VSTest wearing an MTP coat, and you can feel the seam. It also shows up in the CLI: xUnit’s native runner uses its own query language with a single dash (`-filter "/*/*/FailingTests/*"`), while the NUnit runner takes VSTest syntax (`--filter "FullyQualifiedName~FailingTests"`) and MSTest takes MTP graph queries. Three frameworks on one platform, three filter dialects.
 
 ## Where each one still wins
 

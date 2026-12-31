@@ -1,0 +1,71 @@
+---
+import { t, type TranslationKey } from "../i18n";
+import { urlPathForPost, type BlogPost, type Locale } from "../lib/blog";
+
+interface Props {
+  lang: Locale;
+  year: string;
+  total: number;
+  months: { month: string; posts: BlogPost[] }[];
+}
+
+const { lang, year, total, months } = Astro.props;
+const yearId = `y-${year}`;
+const summaryId = `${yearId}-months`;
+const articleUrl = (post: BlogPost) =>
+  lang === "en" ? `${import.meta.env.BASE_URL}${post.slug}/` : urlPathForPost(post);
+const sections = months.map(({ month, posts }) => ({
+  id: `${yearId}-m-${month}`,
+  name: t(`month.${Number(month)}` as TranslationKey, lang),
+  posts,
+}));
+---
+
+<section class="panel card stack archive-year" id={yearId} tabindex="-1">
+  <div class="row archive-year-head">
+    <h2 class="h2">{year}</h2>
+    <span class="muted">{total} {t(total === 1 ? "postCount.singular" : "postCount.plural", lang)}</span>
+  </div>
+  {sections.length > 1 && (
+    <details class="archive-month-index" aria-labelledby={summaryId}>
+      <summary id={summaryId}>{t("archive.chooseMonth", lang).replace("{year}", year)}</summary>
+      <div class="row">
+        {sections.map(({ id, name, posts }) => (
+          <a
+            class="pill"
+            href={`#${id}`}
+            aria-label={t("archive.monthLink", lang)
+              .replace("{month}", name)
+              .replace("{year}", year)
+              .replace("{count}", String(posts.length))}
+          >
+            {name} <span class="muted">({posts.length})</span>
+          </a>
+        ))}
+      </div>
+    </details>
+  )}
+  {sections.map(({ id, name, posts }) => (
+    <section class="stack archive-month" id={id} tabindex="-1">
+      <div class="row archive-month-row">
+        <h3 class="archive-month-head">
+          {name} {year}
+          <span class="muted archive-month-count"> &middot; {posts.length}</span>
+        </h3>
+        <a class="archive-back" href="#archive-years">{t("archive.backToYears", lang)}</a>
+      </div>
+      <ul class="archive-list">
+        {posts.map((post) => (
+          <li class="archive-item">
+            <span class="archive-date muted">
+              {post.data.pubDate.toISOString().slice(0, 10)}
+            </span>
+            <a class="archive-link" href={articleUrl(post)}>
+              {post.data.title}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</section>

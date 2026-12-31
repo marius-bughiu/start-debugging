@@ -1,18 +1,15 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import { getPublishedBlogPosts } from "../../lib/blog";
-import { tagPages, tagTitle } from "../../lib/tags.mjs";
+import { getTagPaths } from "../../lib/tag-paths";
+import { tagTitle } from "../../lib/tags.mjs";
 
 const baseUrl = import.meta.env.BASE_URL;
 
 export async function getStaticPaths() {
-  return tagPages(await getPublishedBlogPosts()).map(({ slug, ...props }) => ({
-    params: { slug },
-    props,
-  }));
+  return (await getTagPaths()).english;
 }
 
-const { tag, posts, totalCount, page, totalPages, redirect } = Astro.props;
+const { tag, posts, totalCount, page, totalPages, redirect, translations } = Astro.props;
 if (redirect) return Astro.redirect(`${baseUrl}tag/${redirect}/`, 301);
 const label = tagTitle(tag);
 
@@ -26,6 +23,7 @@ const nextHref = page < totalPages ? `${tagBase}${page + 1}/` : null;
   description={`Tutorials, troubleshooting, and programming notes about ${label}.${page > 1 ? ` Page ${page}.` : ""}`}
   canonicalUrl={Astro.url.href}
   type="website"
+  translations={translations}
 >
   <section class="stack">
     <h1 class="h1">{label}</h1>

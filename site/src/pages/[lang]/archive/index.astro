@@ -1,10 +1,10 @@
 ---
+import ArchiveYear from "../../../components/ArchiveYear.astro";
 import BaseLayout from "../../../layouts/BaseLayout.astro";
 import {
   getPublishedBlogPosts,
   isLocale,
   LOCALES,
-  urlPathForPost,
   type Locale,
 } from "../../../lib/blog";
 import type { BlogPost } from "../../../lib/blog";
@@ -76,44 +76,26 @@ const yearCountLabel = (n: number) =>
       {allPosts.length} {postCountLabel(allPosts.length)} &middot; {years.length} {yearCountLabel(years.length)}
     </p>
 
-    <div class="row archive-year-index">
-      {years.map((y) => (
-        <a class="pill" href={`#y-${y.year}`}>
-          {y.year}
-          <span class="tag-count muted">{y.total}</span>
-        </a>
-      ))}
-    </div>
+    {years.length > 0 && (
+      <nav
+        class="row archive-year-index"
+        id="archive-years"
+        tabindex="-1"
+        aria-label={t("archive.years", lang)}
+      >
+        {years.map((y) => (
+          <a class="pill" href={`#y-${y.year}`}>
+            {y.year}
+            <span class="tag-count muted">{y.total}</span>
+          </a>
+        ))}
+      </nav>
+    )}
   </section>
 
   <section class="stack archive-sections" style="margin-top: 24px;">
     {years.map((y) => (
-      <section class="panel card stack archive-year" id={`y-${y.year}`}>
-        <div class="row archive-year-head">
-          <h2 class="h2">{y.year}</h2>
-          <span class="muted">{y.total} {postCountLabel(y.total)}</span>
-        </div>
-        {y.months.map((mb) => (
-          <section class="stack archive-month" id={`y-${y.year}-m-${mb.month}`}>
-            <h3 class="archive-month-head">
-              {t(`month.${parseInt(mb.month, 10)}` as any, lang)} {y.year}
-              <span class="muted archive-month-count"> &middot; {mb.posts.length}</span>
-            </h3>
-            <ul class="archive-list">
-              {mb.posts.map((post) => (
-                <li class="archive-item">
-                  <span class="archive-date muted">
-                    {post.data.pubDate.toISOString().slice(0, 10)}
-                  </span>
-                  <a class="archive-link" href={urlPathForPost(post)}>
-                    {post.data.title}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </section>
+      <ArchiveYear lang={lang} {...y} />
     ))}
 
     {years.length === 0 ? (

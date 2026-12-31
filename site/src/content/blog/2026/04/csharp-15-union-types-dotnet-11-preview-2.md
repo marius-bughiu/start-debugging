@@ -1,6 +1,6 @@
 ---
 title: "C# 15 Union Types Are Here: Type Unions Ship in .NET 11 Preview 2"
-description: "C# 15 introduces the union keyword for type unions with exhaustive pattern matching and implicit conversions. Available now in .NET 11 Preview 2."
+description: "Try C# 15 unions on .NET 11. See when a switch triggers warning CS8509, how to handle default values and why pattern order matters in a generic result."
 pubDate: 2026-04-08
 tags:
   - "csharp"
@@ -9,62 +9,80 @@ tags:
   - "dotnet-11"
 ---
 
-After years of proposals, workarounds, and third-party libraries like `OneOf`, C# 15 ships the `union` keyword in [.NET 11 Preview 2](https://devblogs.microsoft.com/dotnet/csharp-15-union-types/). These are **type unions**: they compose existing types into a single closed type with compiler-enforced exhaustive pattern matching. No base classes, no visitor pattern, no runtime guesswork.
+C# 15 introduced `union` in [.NET 11 Preview 2](https://devblogs.microsoft.com/dotnet/csharp-15-union-types/). That preview required `<LangVersion>preview</LangVersion>` and local declarations for `UnionAttribute` and `IUnion`.
+
+> **28 December 2026 · .NET 11 stable** — Projects targeting `net11.0` [use C# 15 by default](https://devblogs.microsoft.com/dotnet/announcing-dotnet-11/). The runtime [provides `UnionAttribute` and the non-generic `IUnion` interface](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/union) in `System.Runtime.CompilerServices`. You can remove the preview setting and both local declarations.
+
+## Getting started
+
+With the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0), run `dotnet new console -n Unions -f net11.0` and then `cd Unions`.
+
+Replace `Program.cs` with **one example at a time**. For each example, run `dotnet build -warnaserror` followed by `dotnet bin/Debug/net11.0/Unions.dll`.
 
 ## What type unions look like
 
-A union declares that a value is exactly one of a fixed set of types:
-
-```csharp
-public union Shape(Circle, Rectangle, Triangle);
-```
-
-`Shape` can hold a `Circle`, a `Rectangle`, or a `Triangle`, and nothing else. The compiler generates implicit conversions from each case type, so assignment is straightforward:
+A type union lists the types a value can hold. Here `Shape` accepts a `Circle`, a `Rectangle` or a `Triangle`. Each converts implicitly to `Shape`, so you can assign a `Circle` directly.
 
 ```csharp
 Shape shape = new Circle(Radius: 5.0);
-```
+Console.WriteLine(Area(shape));
+Console.WriteLine(Area(default) is null);
 
-No explicit cast, no factory method. The conversion just works.
-
-## Exhaustive pattern matching
-
-The real payoff comes at consumption. A `switch` expression over a union must handle every case, or the compiler errors out:
-
-```csharp
-double Area(Shape shape) => shape switch
+static double? Area(Shape shape) => shape switch
 {
     Circle c    => Math.PI * c.Radius * c.Radius,
     Rectangle r => r.Width * r.Height,
     Triangle t  => 0.5 * t.Base * t.Height,
+    null        => null,
 };
+
+public sealed record Circle(double Radius);
+public sealed record Rectangle(double Width, double Height);
+public sealed record Triangle(double Base, double Height);
+public union Shape(Circle, Rectangle, Triangle);
 ```
 
-No default branch needed. If you later add `Polygon` to the union, every `switch` that doesn't handle it will break at compile time. That is the safety guarantee that class hierarchies and `OneOf<T1, T2>` can not provide at the language level.
+The program prints the area (about 78.54), then `True`. The compiler generates a struct for `Shape`. Even though all three case types are non-nullable, `default(Shape)` contains `null`. Returning `null` keeps a missing shape distinct from one with zero area.
+
+## Exhaustive pattern matching
+
+Without the `null` arm, this method still compiles without a warning, but `Area(default)` [throws `SwitchExpressionException`](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/switch-expression#nonexhaustive-switch-expressions).
+
+To try a missing case, declare `public sealed record Polygon(int Sides);` and add `Polygon` to the list in `Shape`. Leave `Area` as shown. A normal `dotnet build` succeeds with warning [`CS8509`](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/pattern-matching-warnings). In that build, `Area(new Polygon(5))` throws `SwitchExpressionException`.
+
+Run `dotnet build -warnaserror --no-incremental` to force a rebuild. This time CS8509 is an error and the build fails. Replacing the final `null` pattern with `_` would also match `Polygon` and hide the omission.
 
 ## Unions can carry logic
 
-You are not limited to a one-liner declaration. Unions support methods, properties, and generics:
+Inside `Result<T>`, switch on `this` so the compiler knows the case types. The generated `Value` property has type `object?`. Changing `this switch` to `Value switch` produces CS8509 even though the `null` arm is present.
 
 ```csharp
+Result<int> ok = 42;
+Result<object> failed = new ErrorInfo(404, "Missing");
+Result<string?> empty = (string?)null;
+
+Console.WriteLine(ok.Describe());
+Console.WriteLine(failed.Describe());
+Console.WriteLine(empty.Describe());
+Console.WriteLine(default(Result<int>).Describe());
+
+public sealed record ErrorInfo(int Code, string Message);
+
 public union Result<T>(T, ErrorInfo)
 {
-    public string Describe() => Value switch
+    public string Describe() => this switch
     {
-        T val       => $"Success: {val}",
+        null        => "Empty",
         ErrorInfo e => $"Error {e.Code}: {e.Message}",
+        T value     => $"Success: {value}",
     };
 }
 ```
 
-The `Value` property gives access to the underlying instance. Combined with generics, this makes `Result<T>` patterns first-class without external dependencies.
+The first two lines are `Success: 42` and `Error 404: Missing`. Both the explicit null and `default(Result<int>)` print `Empty`.
+
+The first matching arm wins. For `Result<object>`, `T value` also matches an `ErrorInfo`. Testing `ErrorInfo` before `T` reserves every such value for failures. If an `ErrorInfo` can also be a successful result, wrap successes in a separate record such as `Success<T>`.
 
 ## How this differs from the earlier proposal
 
-Back in January 2026, we [covered the discriminated union proposal](/2026/01/csharp-proposal-discriminated-unions/) that defined members inside the union itself (closer to F# or Rust enums). The shipped C# 15 design takes a different direction: **type unions compose existing types** rather than declaring new ones inline. This means your `Circle`, `Rectangle`, and `Triangle` are regular classes or records you already have. The union just groups them.
-
-## Getting started
-
-Install the [.NET 11 Preview 2 SDK](https://dotnet.microsoft.com/download/dotnet/11.0), target `net11.0`, and set `<LangVersion>preview</LangVersion>` in your project file. Note that in Preview 2, the `UnionAttribute` and `IUnion<T>` interface are not in the runtime yet: you need to declare them in your project. Later previews will include them out of the box.
-
-Type unions are the single biggest type-system addition to C# since nullable reference types. If you have been modeling "one-of" relationships with inheritance trees or tuple hacks, now is a good time to prototype with the real thing.
+The [example in our January 2026 article on discriminated unions](/2026/01/csharp-proposal-discriminated-unions/) declared `Success` and `Error` inside the union. In C# 15, the case types are declared separately. You can use `Circle` on its own or as part of `Shape`.

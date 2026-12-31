@@ -2,7 +2,7 @@
 title: "WPF Open / Select Folder Dialog (OpenFolderDialog de .NET 8)"
 description: "Usa el nuevo `OpenFolderDialog` de .NET 8 en WPF para que los usuarios puedan abrir y seleccionar una o varias carpetas. Sustituye al antiguo apaño con FolderBrowserDialog de WinForms."
 pubDate: 2023-10-09
-updatedDate: 2023-11-05
+updatedDate: 2026-12-28
 tags:
   - "dotnet"
   - "dotnet-8"
@@ -14,7 +14,7 @@ translationDate: 2026-05-01
 ---
 .NET 8 incorpora un nuevo `OpenFolderDialog` a Windows Presentation Foundation (WPF). Esto permite a los usuarios de la aplicación examinar y seleccionar una o varias carpetas.
 
-Su uso es sencillo: crea un nuevo `OpenFolderDialog`, proporciona un `Title` y un `InitialDirectory`. Y si quieres permitir a tus usuarios seleccionar varias carpetas, establece `Multiselect` a `true`. Luego, una simple llamada a `ShowDialog()` mostrará tu cuadro de diálogo.
+Añade `using Microsoft.Win32;` para `OpenFolderDialog` y `using System;` para `Environment` al principio del archivo `.xaml.cs`. Pega este código en el controlador del evento `Click` de un botón de WPF.
 
 ```cs
 var dialog = new OpenFolderDialog()
@@ -24,29 +24,31 @@ var dialog = new OpenFolderDialog()
     Multiselect = true
 };
 
-string folderName = "";
-if (dialog.ShowDialog() == true)
+if (dialog.ShowDialog() != true)
 {
-    folderName = dialog.FolderName;
+    return;
 }
+
+string[] paths = dialog.FolderNames;
+System.Windows.MessageBox.Show(string.Join(Environment.NewLine, paths));
 ```
 
-Como con cualquier diálogo, si el usuario hace clic en el botón **Select Folder**, `ShowDialog()` devolverá `true`; de lo contrario, devolverá `false`.
+Si el usuario pulsa **Cancelar**, el controlador termina sin leer la selección. Si pulsa **Seleccionar carpeta**, `ShowDialog()` devuelve `true` y el cuadro de mensaje muestra una ruta por línea.
 
 El cuadro de diálogo de apertura de carpeta usa el Explorador de Windows para navegar y seleccionar las carpetas, igual que `OpenFileDialog`. Como resultado, el diálogo se verá diferente según tu sistema operativo. En Windows 11 tendrá un aspecto similar a este:
 
 [![WPF open folder dialog on Windows 11.](/wp-content/uploads/2023/10/image-1.png)](/wp-content/uploads/2023/10/image-1.png)
 
-En cuanto a la salida, tienes varias propiedades que puedes usar para obtener las carpetas seleccionadas por el usuario. Para una sola selección:
+Para que el usuario solo pueda elegir una carpeta, deja `Multiselect` en `false`, su valor predeterminado. `FolderName` devuelve la ruta completa y `SafeFolderName`, solo el nombre de la carpeta.
 
-```cs
-dialog.FolderName -> "C:\Users\test\OneDrive\Documents\Fiddler2"
+```text
+dialog.FolderName -> "C:\Demo\Fiddler2"
 dialog.SafeFolderName -> "Fiddler2"
 ```
 
-En caso de selección múltiple, puedes usar:
+Con `Multiselect = true`, el usuario puede seleccionar varias carpetas. Aun así, `FolderName` solo devuelve la primera ruta. Usa [`FolderNames`](https://github.com/dotnet/wpf/blob/v8.0.0/src/Microsoft.DotNet.Wpf/src/PresentationFramework/Microsoft/Win32/OpenFolderDialog.cs#L152-L192) para obtener todas las rutas y `SafeFolderNames` si solo necesitas los nombres.
 
-```cs
-dialog.FolderNames -> [ "C:\Users\test\OneDrive\Documents\Fiddler2", "C:\Users\mariu\OneDrive\Documents\Graphics" ]
+```text
+dialog.FolderNames -> [ "C:\Demo\Fiddler2", "C:\Demo\Graphics" ]
 dialog.SafeFolderNames -> [ "Fiddler2", "Graphics" ]
 ```

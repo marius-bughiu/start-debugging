@@ -1,7 +1,8 @@
 ---
 title: "O que significa megabyte?"
-description: "Um megabyte (MB) equivale a um milhão de bytes no SI, mas também pode significar 1.048.576 bytes na computação. Conheça as diferentes definições e convenções."
+description: "Um megabyte (MB) equivale a 1.000.000 bytes e um mebibyte (MiB) a 1.048.576 bytes. Por que alguns rótulos antigos usam MB para ambos?"
 pubDate: 2023-08-08
+updatedDate: 2026-12-28
 tags:
   - "informational"
 lang: "pt-br"
@@ -17,14 +18,14 @@ Se quiser uma explicação mais detalhada sobre a diferença entre mebibyte e me
 
 ## Definições
 
-A unidade 'megabyte' é usada para se referir a duas quantidades diferentes: 1.000.000 de bytes ou 1.048.576 bytes. Essa segunda interpretação, baseada no uso da base 1024, surgiu como jargão técnico para representar múltiplos de bytes em potências de 2 sem um termo específico. Como 1024 está próximo de 1000, valor que combina com o prefixo SI 'kilo-', virou uma forma conveniente de indicar o múltiplo binário.
+Historicamente, a sigla “MB” foi usada tanto para 1.000.000 de bytes quanto para 1.048.576 bytes. Essa segunda interpretação, baseada no uso da base 1024, surgiu como jargão técnico para representar múltiplos de bytes em potências de 2 sem um termo específico. Como 1024 está próximo de 1000, valor que combina com o prefixo SI 'kilo-', virou uma forma conveniente de indicar o múltiplo binário.
 
-Em 1998, a Comissão Eletrotécnica Internacional (IEC) propôs prefixos binários, com 'megabyte' para 1.000.000 bytes e 'mebibyte' para 1.048.576 bytes. Esses padrões foram adotados depois por várias organizações, incluindo IEEE, UE, ISO e NIST. Mesmo assim, apesar das definições padronizadas, o termo 'megabyte' continua sendo bastante usado com significados diferentes.
+Em 1998, a Comissão Eletrotécnica Internacional (IEC) [aprovou os prefixos binários](https://physics.nist.gov/cuu/Units/binary.html), entre eles *mebi* (Mi). Assim, a quantidade de 1.048.576 bytes ganhou um nome próprio, mebibyte, e *mega* manteve seu significado decimal.
 
 Na convenção de base 10, 1 MB equivale a 1.000.000 bytes, seguindo as regras do Sistema Internacional de Unidades (SI) e da IEC. Essa definição é a comum em contextos de redes de computadores e meios de armazenamento como discos rígidos, armazenamento flash e DVDs. É consistente com outros usos de prefixos SI em computação, como velocidades de clock de CPU e medidas de desempenho.
 
-Já na convenção de base 2, 1 MB equivale a 1.048.576 bytes, especialmente no contexto de memória de computador como RAM. Essa definição é sinônima da unidade binária inequívoca 'mebibyte'. Por essa convenção, 1 GB equivale a 1.024 MB (1.024^3 bytes), onde 'GB' significa gigabyte.
+Algumas especificações de memória usavam “MB” para indicar 1.048.576 bytes. Em unidades binárias, 1 MiB = 1.048.576 bytes e 1 GiB = 1.024 MiB. Em unidades decimais, 1 GB = 1.000 MB.
 
-Há ainda uma convenção mista em que 1 MB é considerado 1.024.000 bytes (1.000 × 1.024 bytes). Essa definição é usada para descrever a capacidade formatada de disquetes HD de 3,5 polegadas de 1,44 MB, embora a capacidade real seja 1.474.560 bytes.
+O rótulo “1,44 MB” dos disquetes HD de 3,5 polegadas seguia uma convenção mista. A capacidade formatada era de 1.440 KiB (1.440 × 1.024 = 1.474.560 bytes).
 
-Em resumo, o termo 'megabyte' pode ter significados diferentes dependendo do contexto e da convenção: 1.000.000 bytes (base 10) ou 1.048.576 bytes (base 2).
+Se o rótulo deixar dúvida, confira a quantidade de bytes. Use MB para múltiplos de 1.000.000 bytes e MiB para múltiplos de 1.048.576 bytes.

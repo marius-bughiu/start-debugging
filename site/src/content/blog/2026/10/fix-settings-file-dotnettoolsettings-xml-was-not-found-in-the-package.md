@@ -12,7 +12,7 @@ tags:
   - "ef-core"
 ---
 
-The package is almost never broken, and clearing the NuGet cache will not help. This message means the SDK running `dotnet tool install` found no `tools/<tfm>/` folder it is allowed to use. The usual cause is a tool built only for a newer .NET than the SDK itself, for example `dotnet-ef` 10.0.0/10.0.1 or 11.0 on SDK 8 or 9. Run `dotnet --version` in the folder where the install fails. Then either move to an SDK at least as new as the tool's target framework, or pin a tool version that ships an older `tools/` folder (`dotnet-ef` 10.0.2 and later ship `net8.0` again). If the package is not a .NET tool at all (`Microsoft.EntityFrameworkCore.Tools`, `Microsoft.EntityFrameworkCore.Design`), install `dotnet-ef` instead. Everything below was reproduced on 2026-10-12 with SDK 8.0.425, 9.0.318, and 10.0.302 on macOS arm64, against live nuget.org.
+The package is almost never broken, and clearing the NuGet cache will not help. This message means the SDK running `dotnet tool install` found no `tools/<tfm>/` folder it is allowed to use. The usual cause is a tool built only for a newer .NET than the SDK itself, for example `dotnet-ef` 10.0.0/10.0.1 or 11.0 on SDK 8 or 9. Run `dotnet --version` in the folder where the install fails. Then either move to an SDK at least as new as the tool's target framework, or pin a tool version that ships an older `tools/` folder and matches your project’s requirements. If the package is not a .NET tool at all (`Microsoft.EntityFrameworkCore.Tools`, `Microsoft.EntityFrameworkCore.Design`), install `dotnet-ef` instead. The original tests ran on 2026-10-12 with SDK 8.0.425, 9.0.318, and 10.0.302 on macOS arm64, against live nuget.org.
 
 ## The error in context
 
@@ -61,7 +61,7 @@ So there are three real causes behind one string, ranked by how often they show 
 These commands use `--tool-path` so nothing touches your global tools folder. Each block shows the SDK version that ran it.
 
 ```bash
-# SDK 9.0.318 (also identical on SDK 8.0.425)
+# 2026-10-12, SDK 9.0.318 (also identical on SDK 8.0.425)
 dotnet tool install dotnet-ef --version 10.0.1 --tool-path ./tools
 # Settings file 'DotnetToolSettings.xml' was not found in the package.  exit 1
 
@@ -75,7 +75,7 @@ dotnet tool install dotnet-ef --tool-path ./tools
 # Tool 'dotnet-ef' (version '10.0.12') was successfully installed.  exit 0
 ```
 
-The last line matters. Plain `dotnet tool install dotnet-ef` resolves to 10.0.12 today and works on SDK 8 and 9. The failure only appears when a version is pinned, in a `dotnet-tools.json` manifest or a CI script written in November 2025 for example. Here is the `tools/` layout of each `dotnet-ef` version I checked on nuget.org:
+On 12 October 2026, the last command installed [10.0.12](https://www.nuget.org/packages/dotnet-ef/10.0.12) on SDKs 8 and 9. The table shows the installation results from that day.
 
 | dotnet-ef version | tools folder | Installs on SDK 8 / 9 | Installs on SDK 10 |
 |---|---|---|---|
@@ -84,6 +84,8 @@ The last line matters. Plain `dotnet tool install dotnet-ef` resolves to 10.0.12
 | 10.0.0, 10.0.1 | `tools/net10.0/any/` | **no** | yes |
 | 10.0.2 to 10.0.12 | `tools/net8.0/any/` | yes | yes |
 | 11.0.0-rc.1.26425.128 | `tools/net10.0/any/` | **no** | yes |
+
+Without `--version`, [a fresh install selects the latest stable version](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-tool-install) from the configured sources. The first stable 11.x release, [dotnet-ef 11.0.0](https://www.nuget.org/packages/dotnet-ef/11.0.0), reached NuGet.org on 10 November 2026. As of 28 December 2026, the latest stable release was [11.0.1](https://www.nuget.org/packages/dotnet-ef/11.0.1), published on 8 December. Both packages contain only `tools/net10.0/any/`. With the default framework selection, SDKs 8 and 9 have no matching folder, so **an unpinned install can fail too**.
 
 The same thing happens one major up. I repacked a trivial tool so its only folder was `tools/net11.0/any/`, and SDK 10.0.302 rejected it with the identical message. `dotnet dnx` on SDK 10 printed the "Unhandled exception" form for the same package.
 
@@ -118,15 +120,17 @@ A .NET 10 SDK builds `net8.0` and `net9.0` projects without any change, so bumpi
 
 ### 3. If you cannot change the SDK: pin a tool version with a compatible folder
 
-For `dotnet-ef`, any 10.0.2 or later build ships `tools/net8.0/` and installs on SDK 8 and 9:
+[Match the major version of `dotnet-ef` to the project’s EF Core runtime packages](https://learn.microsoft.com/en-us/ef/core/get-started/overview/install#get-the-net-cli-tools). Choose an SDK that can also build the project. [EF Core 10](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/whatsnew) targets `net10.0`. [EF Core 11](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-11.0/whatsnew) targets `net11.0` and requires the .NET 11 SDK to build, even though the 11.0.1 tool targets `net10.0`.
+
+For example, a project using EF Core 10.0.12 can pin `dotnet-ef` 10.0.12. That version of the tool ships only `tools/net8.0/any/`.
 
 ```bash
-# SDK 8.0.425 or 9.0.318
+# EF Core 10.0.12
 dotnet tool install --global dotnet-ef --version 10.0.12
 ```
 
 ```json
-// .config/dotnet-tools.json, works with SDK 8, 9 and 10
+// .config/dotnet-tools.json
 {
   "version": 1,
   "isRoot": true,
@@ -192,7 +196,7 @@ The CLI tool is `dotnet-ef`. Add `Microsoft.EntityFrameworkCore.Design` to your 
 
 **The install worked but `dotnet ef` is "not found".** That is a `PATH` problem, not a package problem. See [fixing "dotnet ef" not found](/2023/06/how-to-fix-command-dotnet-ef-not-found/).
 
-**Tool authors can avoid this for their users.** Multi-target the tool (`<TargetFrameworks>net8.0;net10.0</TargetFrameworks>` with `<PackAsTool>true</PackAsTool>`) so older SDKs find a folder they can run, as `dotnet-ef` did from 10.0.2 on. For RID-specific tools, Andrew Lock documents a compromise root package that also carries a framework-dependent build for old SDKs. The SDK team agrees the message is unhelpful. [dotnet/sdk#38172](https://github.com/dotnet/sdk/issues/38172) and [dotnet/sdk#51878](https://github.com/dotnet/sdk/issues/51878) are both still open as of this writing.
+**Tool authors can avoid this for their users.** Multi-target the tool (`<TargetFrameworks>net8.0;net10.0</TargetFrameworks>` with `<PackAsTool>true</PackAsTool>`) so older SDKs find a folder they can run. For RID-specific tools, Andrew Lock documents a compromise root package that also carries a framework-dependent build for old SDKs. The SDK team agrees the message is unhelpful. [dotnet/sdk#38172](https://github.com/dotnet/sdk/issues/38172) and [dotnet/sdk#51878](https://github.com/dotnet/sdk/issues/51878) are both still open as of this writing.
 
 ## Related
 

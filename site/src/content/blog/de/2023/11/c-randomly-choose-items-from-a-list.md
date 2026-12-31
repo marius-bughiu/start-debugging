@@ -11,55 +11,30 @@ translationOf: "2023/11/c-randomly-choose-items-from-a-list"
 translatedBy: "claude"
 translationDate: 2026-05-01
 ---
-In C# können Sie mit `Random.GetItems`, einer in .NET 8 eingeführten Methode, zufällig Elemente aus einer Liste auswählen.
+In .NET 8 nimmt [`Random.GetItems`](https://learn.microsoft.com/en-us/dotnet/api/system.random.getitems?view=net-8.0) ein Array oder einen `ReadOnlySpan<T>` entgegen. Bei einer `List<string>` genügt es, einmal `ToArray()` aufzurufen. Das Array können Sie für weitere Ziehungen verwenden. Ist es leer, löst `GetItems` eine `ArgumentException` aus.
 
 ```cs
-public T[] GetItems<T>(T[] choices, int length)
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+var fruits = new List<string> { "apple", "banana", "orange", "kiwi" };
+string[] choices = fruits.ToArray();
+
+string[] pair = Random.Shared.GetItems(choices, 2);
+Console.WriteLine(string.Join(", ", pair));
 ```
 
-Die Methode nimmt zwei Parameter entgegen:
+Die `2` gibt die Länge des neuen Arrays an. Da `GetItems` zweimal denselben Index wählen kann, ist auch `kiwi, kiwi` möglich.
 
--   `choices` -- die Liste der Elemente, aus denen ausgewählt werden soll / die Liste der Möglichkeiten.
--   `length` -- wie viele Elemente ausgewählt werden sollen.
-
-Bei dieser Methode sind zwei wichtige Dinge zu beachten:
-
--   die resultierende Liste kann Duplikate enthalten, es handelt sich nicht um eine Liste eindeutiger Auswahlen.
--   dies eröffnet die Möglichkeit, dass der Parameter `length` größer ist als die Länge der Auswahlliste.
-
-Vor diesem Hintergrund sehen wir uns einige Beispiele an. Nehmen wir folgendes Array an Auswahlmöglichkeiten an:
+Bei zehn Ziehungen aus vier Früchten kommt mindestens ein Name mehrfach vor.
 
 ```cs
-string[] fruits =
-[
-    "apple",
-    "banana",
-    "orange",
-    "kiwi"
-];
+string[] ten = Random.Shared.GetItems(choices, 10);
+bool hasDuplicates = ten.Distinct().Count() < ten.Length;
+Console.WriteLine(hasDuplicates);
 ```
 
-Um 2 zufällige Früchte aus dieser Liste auszuwählen, rufen wir einfach auf:
+Die letzte Zeile gibt immer `True` aus. `Distinct()` liefert jeden Namen nur einmal, also bleiben höchstens vier Namen übrig.
 
-```cs
-var chosen = Random.Shared.GetItems(fruits, 2);
-```
-
-Wie zuvor erwähnt, sind die beiden ausgewählten Früchte nicht zwangsläufig eindeutig. Sie könnten beispielsweise `[ "kiwi", "kiwi" ]` als Ihr `chosen`-Array erhalten. Sie können dies leicht mit einem do-while testen:
-
-```cs
-string[] chosen = null;
-
-do
-    chosen = Random.Shared.GetItems(fruits, 2);
-while (chosen[0] != chosen[1]);
-
-// At this point, you will have the same fruit twice
-```
-
-Und dies eröffnet der Methode die Möglichkeit, mehr Elemente auszuwählen, als Sie tatsächlich in der Liste haben. In unserem Beispiel stehen nur 4 Früchte zur Auswahl, aber wir können `GetItems` bitten, 10 Früchte für uns auszuwählen, und sie wird das problemlos tun.
-
-```cs
-var chosen = Random.Shared.GetItems(fruits, 10);
-// [ "kiwi", "banana", "kiwi", "orange", "apple", "orange", "apple", "orange", "kiwi", "apple" ]
-```
+Für zwei verschiedene Positionen mischen Sie mit [Random.Shuffle](/de/2023/10/c-how-to-shuffle-an-array/) die Elemente direkt im Array `choices` und nehmen die ersten beiden. Steht `kiwi` zweimal in der Liste, können beide Elemente trotzdem denselben Wert haben.
