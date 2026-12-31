@@ -25,9 +25,12 @@ before(async () => {
   process.env.ASTRO_TELEMETRY_DISABLED = "1";
   symlinkSync(join(site, "node_modules"), join(root, "node_modules"), "dir");
   for (const dir of ["components", "layouts", "styles", "lib", "i18n", "content/config.ts",
-    "content/pillars", "pages/pillars", "pages/[lang]/pillars", "pages/[year]", "pages/[lang]/[year]"]) {
+    "content/pillars", "pages/pillars", "pages/[lang]/pillars", "pages/[year]", "pages/[lang]/[year]",
+    "pages/start-here.astro", "pages/[lang]/start-here.astro"]) {
     cpSync(join(site, "src", dir), join(root, "src", dir), { recursive: true });
   }
+  mkdirSync(join(root, "src/data"));
+  writeFileSync(join(root, "src/data/start-here.json"), JSON.stringify({ intro: "", sections: [] }));
   for (const lang of locales) {
     const dir = join(root, "src/content/blog", prefix(lang), "2026/04");
     mkdirSync(dir, { recursive: true });
@@ -38,6 +41,7 @@ before(async () => {
       ["migration", 17, ["efcore-11", "ef-core-11", "csharp-14", "dotnet-11"]],
       ["existing", 16, ["ef-core", "csharp"]],
       ["unrelated", 15, ["dotnet-11", "json"]],
+      [`only-${lang}`, 13, []],
       ["draft", 21, ["ef-core-11", "csharp-14"]],
       ...(lang === "en" ? [] : [["local", 14, ["ef core 11", "c# 14"]]]),
     ]) {
@@ -55,8 +59,37 @@ before(async () => {
   });
 });
 
+function styledPage(path) {
+  const { window } = new JSDOM(html(path));
+  const { document } = window;
+  for (const link of document.querySelectorAll('link[rel="stylesheet"][href^="/_astro/"]')) {
+    const style = document.createElement("style");
+    style.textContent = readFileSync(join(root, "dist", link.getAttribute("href")), "utf8");
+    link.replaceWith(style);
+  }
+  return window;
+}
+
 for (const lang of locales) {
   const labels = JSON.parse(readFileSync(join(site, "src/i18n", lang + ".json"), "utf8"));
+  test(`${lang} wrapped language picker stays end-aligned on shared headers`, () => {
+    // JSDOM has no layout engine. Check the flex margins on both possible wrap lines.
+    for (const path of ["start-here/", "pillars/", "2026/04/json/"]) {
+      const window = styledPage(prefix(lang) + path);
+      const actions = window.document.querySelector(".header-actions");
+      const picker = actions.querySelector("details.header-lang");
+      assert.equal(window.getComputedStyle(actions).marginInlineStart, "auto", path);
+      window.document.documentElement.dataset.theme = "light";
+      assert.notEqual(window.getComputedStyle(actions).marginInlineStart, "auto", path);
+      assert.equal(window.getComputedStyle(picker).marginInlineStart, "auto", path);
+    }
+
+    const window = styledPage(`${prefix(lang)}2026/04/only-${lang}/`);
+    const actions = window.document.querySelector(".header-actions");
+    assert.equal(actions.querySelector(".header-lang"), null);
+    assert.notEqual(window.getComputedStyle(actions).marginInlineStart, "auto");
+  });
+
   test(`${lang} topic index has a localized picker and correct canonical and alternate URLs`, () => {
     const { document } = new JSDOM(html(`${prefix(lang)}pillars/`)).window;
     assert.equal(document.documentElement.lang, hreflang(lang));

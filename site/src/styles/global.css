@@ -458,6 +458,13 @@ footer {
   color: var(--muted);
 }
 
+/* Keep the right-anchored menu in view when the actions wrap without the
+   theme picker, or when the language picker wraps inside the actions. */
+:root:not([data-theme]) .header-actions:has(> .header-lang),
+.header-lang {
+  margin-inline-start: auto;
+}
+
 /* Header language switcher: native <details> / <summary>, zero JS. */
 .header-lang {
   position: relative;
