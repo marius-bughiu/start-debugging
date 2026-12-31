@@ -26,6 +26,8 @@
   "search.loading": "Suche wird geladen…",
   "search.unavailable": "Die Suche konnte nicht geladen werden. Versuchen Sie es erneut oder stöbern Sie im Archiv.",
   "search.retry": "Erneut versuchen",
+  "search.reload": "Seite neu laden",
+  "search.reloadHint": "Die Suche ist weiterhin nicht verfügbar. Laden Sie die Seite neu und öffnen Sie die Suche erneut oder nutzen Sie das Archiv.",
   "search.devHint": "Suchindex im Dev-Modus nicht verfügbar. Führen Sie <code>npm run build</code> aus, um ihn zu erzeugen.",
 
   "subscribe.footer.heading": "Newsletter",

@@ -26,6 +26,8 @@
   "search.loading": "検索を読み込んでいます…",
   "search.unavailable": "検索を読み込めませんでした。もう一度試すか、アーカイブをご覧ください。",
   "search.retry": "再試行",
+  "search.reload": "ページを再読み込み",
+  "search.reloadHint": "検索を読み込めませんでした。ページを再読み込みしてから検索を開き直すか、アーカイブをご覧ください。",
   "search.devHint": "開発モードでは検索インデックスを利用できません。<code>npm run build</code> を実行して生成してください。",
 
   "subscribe.footer.heading": "メールマガジン",

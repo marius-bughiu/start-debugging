@@ -464,16 +464,27 @@ const navigation = [
         <div class="header-actions">
           <ThemePicker lang={lang} />
           <div class="header-search">
-            <button
-              type="button"
-              class="pill header-search-trigger"
-              data-search-open
-              aria-label={t("search.openAria", lang)}
-            >
+            <a class="pill" href={`${localeBase}archive/`} aria-label={t("nav.archive", lang)} title={t("nav.archive", lang)}>
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <path d="M2 3h16v4H2zM3.5 7v10h13V7M8 10h4" />
+              </svg>
+              <span class="header-search-label">{t("nav.archive", lang)}</span>
+            </a>
+            {/* Size the link with the actual contents of the future button. */}
+            <span class="pill header-search-trigger" aria-hidden="true" style="visibility: hidden">
               <span aria-hidden="true">&#x1F50D;</span>
               <span class="header-search-label">{t("search.label", lang)}</span>
               <kbd class="header-search-kbd" aria-hidden="true">/</kbd>
-            </button>
+            </span>
+            <template>
+              <button
+                type="button"
+                class="pill header-search-trigger"
+                data-search-open
+                aria-haspopup="dialog"
+                aria-label={t("search.openAria", lang)}
+              ></button>
+            </template>
           </div>
           {showLangSwitcher ? (
             <details class="header-lang">
@@ -534,10 +545,12 @@ const navigation = [
           role="status"
           data-loading={t("search.loading", lang)}
           data-error={t("search.unavailable", lang)}
+          data-reload-hint={t("search.reloadHint", lang)}
         ></div>
         <div data-search-recovery hidden>
           <div class="row">
             <button type="button" class="pill" data-search-retry aria-describedby="search-status">{t("search.retry", lang)}</button>
+            <button type="button" class="pill" data-search-reload aria-describedby="search-status" hidden>{t("search.reload", lang)}</button>
             <a class="pill" href={`${localeBase}archive/`}>{t("nav.archive", lang)}</a>
           </div>
           {import.meta.env.DEV && <p class="muted" set:html={t("search.devHint", lang)} />}
@@ -546,14 +559,11 @@ const navigation = [
       </div>
     </div>
 
-    {/* Keep a working archive link in place of Search if the dialog itself cannot load. */}
-    <script
-      is:inline
-      type="module"
-      data-search-dialog
-      src={searchDialogUrl}
-      onerror="document.querySelector('[data-search-open]').replaceWith(document.querySelector('[data-search-recovery] a').cloneNode(true))"
-    ></script>
+    {/* Keep the archive link until Search is ready. A dynamic import never queues
+        independent module scripts (including Article Back) behind this one. */}
+    <script is:inline data-search-dialog={searchDialogUrl}>
+      import(document.currentScript.dataset.searchDialog).then(m => m.enableSearch(window)).catch(() => {});
+    </script>
 
     <main id="main-content" tabindex="-1">
       <slot />
