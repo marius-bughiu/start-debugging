@@ -82,11 +82,39 @@ export function enableSearch(window, importEngine = url => import(url)) {
     closeButton.focus();
     loadPagefind();
   }
-  function closeOverlay() {
+  function hideOverlay() {
     overlay.hidden = true;
     document.documentElement.style.overflow = '';
+  }
+  function closeOverlay() {
+    hideOverlay();
     opener.focus();
   }
+
+  target.addEventListener('click', event => {
+    if (overlay.hidden || event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('a[href]');
+    if (!link?.hash || link.hasAttribute('download')) return;
+    const linkTarget = link.target || document.querySelector('base[target]')?.target;
+    if (linkTarget && linkTarget.toLowerCase() !== '_self') return;
+
+    // Let the anchor handle scrolling and history, including repeat visits to
+    // the same fragment (no hashchange). Check the browser's resolved target
+    // after the click, in case another listener cancelled navigation.
+    const href = link.href;
+    window.requestAnimationFrame(() => {
+      if (event.defaultPrevented || overlay.hidden || window.location.href !== href) return;
+      const section = document.querySelector(':target');
+      if (!section || overlay.contains(section)) return;
+      hideOverlay();
+      if (section.tabIndex < 0 && !section.hasAttribute('tabindex')) {
+        section.tabIndex = -1;
+        section.addEventListener('blur', () => section.removeAttribute('tabindex'), { once: true });
+      }
+      section.focus({ preventScroll: true });
+    });
+  });
 
   opener.addEventListener('click', openOverlay);
   retry.addEventListener('click', openOverlay);
