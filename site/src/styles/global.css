@@ -929,6 +929,7 @@ footer {
 .prev-next-title {
   font-weight: 600;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .prev-next-empty {
@@ -1018,6 +1019,7 @@ footer {
 
 .pillar-index-item a {
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .pillar-index-item .muted {
