@@ -205,7 +205,7 @@ test("only an unhandled slash outside editing controls opens search", context =>
   }
   find("[data-search-open]").focus();
   assert.ok(slash());
-  assert.equal(document.activeElement, find("button[data-search-close]"));
+  assert.equal(document.activeElement, find('[data-search-overlay] input[type="search"]'));
   assert.equal(slash(), false);
 });
 
@@ -271,9 +271,12 @@ for (const lang of Object.keys(locales)) {
   for (const asset of ["js", "css", "engine"]) {
     test(`${lang} search recovers from a failed ${asset} request without reloading`, async context => {
       const { document, find, open, escape, finish } = searchDialog(context, lang);
-      open();
-      await finish(asset);
       const copy = copyFor(lang);
+      open();
+      const draft = find('[data-search-overlay] input[type="search"]');
+      assert.equal(document.activeElement, draft);
+      assert.equal(document.getElementById(draft.getAttribute("aria-labelledby")).textContent, copy["search.heading"]);
+      await finish(asset);
       const dialog = find("[data-search-overlay]");
       assert.doesNotMatch(dialog.textContent, /npm run build/);
       assert.equal(dialog.querySelector('[role="status"]').textContent, copy["search.unavailable"]);
@@ -316,8 +319,11 @@ for (const failure of [null, "js", "css", "engine"]) {
   test(`pending search shares requests and respects Escape on ${failure ?? "success"}`, async context => {
     const { document, find, open, escape, finish } = searchDialog(context, "en");
     open();
+    document.activeElement.value = "first draft";
     escape();
     open();
+    assert.equal(document.activeElement.value, "");
+    document.activeElement.value = "second draft";
     escape();
     await finish(failure);
     assert.ok(find("[data-search-overlay]").hidden);
@@ -326,6 +332,7 @@ for (const failure of [null, "js", "css", "engine"]) {
     if (failure) await finish();
     assert.equal(document.querySelectorAll("#pagefind-search input").length, 1);
     assert.equal(document.activeElement, find("#pagefind-search input"));
+    assert.equal(document.activeElement.value, "");
   });
 }
 

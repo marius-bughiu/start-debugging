@@ -597,6 +597,17 @@ footer {
   cursor: pointer;
 }
 
+.search-overlay-input {
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+}
+
 /* Pagefind UI overrides: match site tokens where practical */
 .pagefind-ui {
   --pagefind-ui-font: inherit;

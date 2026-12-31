@@ -8,11 +8,40 @@ export function enableSearch(window, importEngine = url => import(url)) {
   const recovery = overlay.querySelector('[data-search-recovery]');
   const retry = overlay.querySelector('[data-search-retry]');
   const reload = overlay.querySelector('[data-search-reload]');
-  const closeButton = overlay.querySelector('button[data-search-close]');
   const target = overlay.querySelector('#pagefind-search');
   let loading = false;
-  let ready = false;
+  let input;
+  let composing = false;
   let failedBefore = false;
+
+  // A real, form-free field lets the browser handle early edits, paste and IME.
+  const draft = document.createElement('input');
+  draft.type = 'search';
+  draft.className = 'search-overlay-input';
+  draft.autocomplete = 'off';
+  draft.spellcheck = false;
+  draft.setAttribute('aria-labelledby', overlay.getAttribute('aria-labelledby'));
+  draft.addEventListener('compositionstart', () => { composing = true; });
+  draft.addEventListener('compositionend', () => {
+    composing = false;
+    // Some browsers commit the final edit after compositionend.
+    window.setTimeout(finishLoading, 0);
+  });
+
+  function finishLoading() {
+    if (loading || composing || !draft.isConnected) return;
+    const focused = document.activeElement === draft;
+    draft.remove();
+    target.hidden = false;
+    recovery.hidden = !!input;
+    if (focused) (input || retry).focus();
+    if (input && draft.value) {
+      input.value = draft.value;
+      input.setSelectionRange(draft.selectionStart, draft.selectionEnd, draft.selectionDirection);
+      draft.value = '';
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    }
+  }
 
   function loadAsset(node) {
     return new Promise(function (resolve, reject) {
@@ -22,10 +51,15 @@ export function enableSearch(window, importEngine = url => import(url)) {
     });
   }
 
-  async function loadPagefind() {
-    // A rapid close and reopen can share the same in-flight request.
-    if (loading) return;
-    if (!ready) {
+  async function openOverlay() {
+    overlay.hidden = false;
+    document.documentElement.style.overflow = 'hidden';
+    target.hidden = !input;
+    if (!input) {
+      target.before(draft);
+      draft.focus();
+      // A rapid close and reopen can share the same in-flight request.
+      if (loading) return;
       loading = true;
       recovery.hidden = true;
       status.textContent = status.dataset.loading;
@@ -53,8 +87,8 @@ export function enableSearch(window, importEngine = url => import(url)) {
           showImages: false,
           resetStyles: false,
         });
-        if (!target.querySelector('input')) throw new Error('Missing Pagefind input');
-        ready = true;
+        input = target.querySelector('input');
+        if (!input) throw new Error('Missing Pagefind input');
         status.textContent = '';
       } catch {
         css.remove();
@@ -65,26 +99,23 @@ export function enableSearch(window, importEngine = url => import(url)) {
         reload.hidden = !failedBefore;
         status.textContent = failedBefore ? status.dataset.reloadHint : status.dataset.error;
         failedBefore = true;
-        recovery.hidden = false;
-        if (!overlay.hidden) retry.focus();
-        return;
       } finally {
         window.clearTimeout(deadline);
         loading = false;
+        finishLoading();
       }
+    } else {
+      input.focus();
     }
-    if (!overlay.hidden) target.querySelector('input')?.focus();
   }
 
-  function openOverlay() {
-    overlay.hidden = false;
-    document.documentElement.style.overflow = 'hidden';
-    closeButton.focus();
-    loadPagefind();
-  }
   function hideOverlay() {
     overlay.hidden = true;
     document.documentElement.style.overflow = '';
+    // A retry can reuse a draft. A new interaction must not inherit it.
+    draft.remove();
+    draft.value = '';
+    composing = false;
   }
   function closeOverlay() {
     hideOverlay();
@@ -121,22 +152,25 @@ export function enableSearch(window, importEngine = url => import(url)) {
   reload.addEventListener('click', () => window.location.reload());
   closers.forEach(function (c) { c.addEventListener('click', closeOverlay); });
   document.addEventListener('keydown', function (e) {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Escape' && !overlay.hidden) closeOverlay();
     if (e.key === 'Tab' && !overlay.hidden) {
       const focusable = Array.from(overlay.querySelectorAll('a[href],button,input,select,textarea,[tabindex="0"]'))
-        .filter((el) => !el.disabled && el.getClientRects().length > 0);
+        .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
+          el.getClientRects().length > 0 && window.getComputedStyle(el).visibility === 'visible');
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault(); last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault(); first.focus();
+      // Clicking text or removing a result can leave focus on the document.
+      if (!focusable.includes(document.activeElement) ||
+          document.activeElement === (e.shiftKey ? first : last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
       }
     }
     if (
       e.key === '/' &&
       overlay.hidden &&
-      !e.defaultPrevented && !e.isComposing && !e.repeat &&
+      !e.defaultPrevented && !e.repeat &&
       !e.ctrlKey && !e.metaKey && !e.altKey &&
       !document.activeElement?.isContentEditable &&
       !document.activeElement?.matches('input,textarea,select')
