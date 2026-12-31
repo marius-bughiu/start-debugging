@@ -1,0 +1,32 @@
+---
+import BaseLayout from "./BaseLayout.astro";
+import { buildLocaleUrlMap, type Locale } from "../lib/blog";
+
+interface Props {
+  title: string;
+  description: string;
+  lang?: Locale;
+}
+
+const baseUrl = import.meta.env.BASE_URL;
+const siteOrigin = Astro.site?.origin ?? "https://startdebugging.net";
+const translations = buildLocaleUrlMap(siteOrigin, (lang) =>
+  lang === "en" ? `${baseUrl}pillars/` : `${baseUrl}${lang}/pillars/`,
+);
+---
+
+<BaseLayout
+  {...Astro.props}
+  canonicalUrl={Astro.url.href}
+  type="website"
+  translations={translations}
+>
+  <slot />
+</BaseLayout>
+
+<style>
+  /* Without the theme picker, a wrapped header can leave the menu off-screen. */
+  :global(:root:not([data-theme]) .header-actions) {
+    margin-inline-start: auto;
+  }
+</style>

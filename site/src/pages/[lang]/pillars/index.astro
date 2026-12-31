@@ -1,5 +1,5 @@
 ---
-import BaseLayout from "../../../layouts/BaseLayout.astro";
+import PillarIndexLayout from "../../../layouts/PillarIndexLayout.astro";
 import {
   getPublishedPillars,
   getPillarPosts,
@@ -38,11 +38,9 @@ const withCounts = await Promise.all(
 );
 ---
 
-<BaseLayout
+<PillarIndexLayout
   title={`${t("pillars.heading", lang)} - Start Debugging`}
   description={t("pillars.blurb", lang)}
-  canonicalUrl={Astro.url.href}
-  type="website"
   lang={lang}
 >
   <section class="stack">
@@ -66,4 +64,4 @@ const withCounts = await Promise.all(
   <div class="row" style="margin-top: 14px;">
     <a class="pill" href={langPrefix}>{t("nav.home", lang)}</a>
   </div>
-</BaseLayout>
+</PillarIndexLayout>
