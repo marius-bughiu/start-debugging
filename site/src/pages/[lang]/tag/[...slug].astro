@@ -1,27 +1,15 @@
 ---
 import BaseLayout from "../../../layouts/BaseLayout.astro";
-import {
-  getPublishedBlogPosts,
-  isLocale,
-  LOCALES,
-  urlPathForPost,
-  type Locale,
-} from "../../../lib/blog";
-import { tagPages, tagTitle } from "../../../lib/tags.mjs";
+import { isLocale, urlPathForPost } from "../../../lib/blog";
+import { getTagPaths } from "../../../lib/tag-paths";
+import { tagTitle } from "../../../lib/tags.mjs";
 import { t } from "../../../i18n";
 
 export async function getStaticPaths() {
-  const paths = [];
-  for (const lang of LOCALES) {
-    if (lang === "en") continue;
-    for (const { slug, ...props } of tagPages(await getPublishedBlogPosts(lang), 10, lang)) {
-      paths.push({ params: { lang, slug }, props: { lang, ...props } });
-    }
-  }
-  return paths;
+  return (await getTagPaths()).localized;
 }
 
-const { lang, tag, posts, totalCount, page, totalPages, redirect } = Astro.props;
+const { lang, tag, posts, totalCount, page, totalPages, redirect, translations } = Astro.props;
 
 if (!isLocale(Astro.params.lang ?? "") || Astro.params.lang === "en") {
   return Astro.redirect("/404");
@@ -45,6 +33,7 @@ const postCountLabel = (n: number) =>
   canonicalUrl={Astro.url.href}
   type="website"
   lang={lang}
+  translations={translations}
 >
   <section class="stack">
     <h1 class="h1">{label}</h1>
@@ -63,7 +52,7 @@ const postCountLabel = (n: number) =>
             <a class="pill" href={`${langPrefix}tag/${pt}/`}>{pt}</a>
           ))}
         </div>
-        <a class="post-card-title-link stack" href={urlPathForPost(post)}>
+        <a class="post-card-title-link stack" href={baseUrl + urlPathForPost(post).slice(1)}>
           <h2 class="h2">{post.data.title}</h2>
           {post.data.description ? <div class="muted">{post.data.description}</div> : null}
         </a>
