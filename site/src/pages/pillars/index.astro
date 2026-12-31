@@ -1,5 +1,5 @@
 ---
-import BaseLayout from "../../layouts/BaseLayout.astro";
+import PillarIndexLayout from "../../layouts/PillarIndexLayout.astro";
 import { getPublishedPillars, getPillarPosts } from "../../lib/blog";
 
 const baseUrl = import.meta.env.BASE_URL;
@@ -13,11 +13,9 @@ const withCounts = await Promise.all(
 );
 ---
 
-<BaseLayout
+<PillarIndexLayout
   title="Pillars - Start Debugging"
   description="Topic pillars that index every related post in one place: .NET 11, EF Core 11, C# 14, and more."
-  canonicalUrl={Astro.url.href}
-  type="website"
 >
   <section class="stack">
     <h1 class="h1">Pillars</h1>
@@ -42,4 +40,4 @@ const withCounts = await Promise.all(
   <div class="row" style="margin-top: 14px;">
     <a class="pill" href={baseUrl}>Home</a>
   </div>
-</BaseLayout>
+</PillarIndexLayout>

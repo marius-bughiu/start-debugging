@@ -11,7 +11,14 @@ after(() => rmSync(root, { recursive: true, force: true }));
 
 const locales = ["en", "es", "pt-br", "de", "ru", "ja"];
 const prefix = (lang) => lang === "en" ? "" : lang + "/";
-const page = (path) => JSDOM.fragment(readFileSync(join(root, "dist", path, "index.html"), "utf8"));
+const origin = "https://fixture.invalid";
+const indexUrl = (lang) => `${origin}/${prefix(lang)}pillars/`;
+const hreflang = (lang) => lang === "pt-br" ? "pt-BR" : lang;
+const names = {
+  en: "English", es: "Español", "pt-br": "Português (BR)", de: "Deutsch", ru: "Русский", ja: "日本語",
+};
+const html = (path) => readFileSync(join(root, "dist", path, "index.html"), "utf8");
+const page = (path) => JSDOM.fragment(html(path));
 
 before(async () => {
   // Render the actual pillars and routes against a small, isolated blog.
@@ -42,13 +49,41 @@ before(async () => {
   }
   const { build } = await import("astro");
   await build({
-    root, configFile: false, logLevel: "error", cacheDir: join(root, "cache"),
+    root, site: origin, trailingSlash: "always", configFile: false, logLevel: "error",
+    cacheDir: join(root, "cache"),
     vite: { cacheDir: join(root, "vite") },
   });
 });
 
 for (const lang of locales) {
   const labels = JSON.parse(readFileSync(join(site, "src/i18n", lang + ".json"), "utf8"));
+  test(`${lang} topic index has a localized picker and correct canonical and alternate URLs`, () => {
+    const { document } = new JSDOM(html(`${prefix(lang)}pillars/`)).window;
+    assert.equal(document.documentElement.lang, hreflang(lang));
+    const pickers = document.querySelectorAll("header details.header-lang");
+    assert.equal(pickers.length, 1, "expected one native language picker");
+    const picker = pickers[0];
+    const trigger = picker.querySelector("summary");
+    assert.equal(trigger.getAttribute("aria-label"), `${labels["nav.language"]}: ${names[lang]}`);
+    assert.equal(picker.querySelector(".header-lang-code").textContent, lang.toUpperCase());
+    const links = [...picker.querySelectorAll("a")];
+    assert.equal(links.length, locales.length - 1);
+    for (const other of locales.filter((l) => l !== lang)) {
+      const link = links.find((a) => a.hreflang === hreflang(other));
+      assert.equal(link?.href, indexUrl(other));
+      assert.equal(link.lang, hreflang(other));
+      assert.equal(link.getAttribute("aria-label"), names[other]);
+    }
+
+    const canonical = document.head.querySelectorAll('link[rel="canonical"]');
+    assert.deepEqual([...canonical].map((link) => link.href), [indexUrl(lang)]);
+    const alternates = document.head.querySelectorAll('link[rel="alternate"][hreflang]');
+    assert.equal(alternates.length, locales.length + 1);
+    const urls = new Map([...alternates].map((link) => [link.hreflang, link.href]));
+    for (const locale of locales) assert.equal(urls.get(hreflang(locale)), indexUrl(locale));
+    assert.equal(urls.get("x-default"), indexUrl("en"));
+  });
+
   for (const [slug, posts] of [
     ["efcore-11-cheat-sheet", ["json", "tools", "migration", "existing"]],
     ["csharp-14-features", ["csv", "migration", "existing"]],
