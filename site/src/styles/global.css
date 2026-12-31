@@ -433,6 +433,19 @@ footer {
   flex-wrap: wrap;
 }
 
+.header-search {
+  display: flex;
+  position: relative;
+}
+
+.header-search > a {
+  position: absolute;
+  inset: 0;
+  justify-content: center;
+}
+
+.header-search > a svg { display: none; }
+
 .header-search-trigger {
   display: inline-flex;
   align-items: center;
@@ -543,7 +556,8 @@ footer {
 }
 
 /* Pagefind search overlay */
-.search-overlay[hidden] {
+.search-overlay[hidden],
+[data-search-reload][hidden] {
   display: none;
 }
 
@@ -1323,6 +1337,7 @@ main:has(> article.prose), main:has(> .article-layout) { max-width: 840px; }
   main, header, footer { padding-left: 16px; padding-right: 16px; }
   .header-actions { gap: 6px; }
   .header-search-label, .header-search-kbd { display: none; }
+  .header-search > a svg { display: block; }
   .header-search-trigger { min-height: 38px; }
   .primary-nav { gap: 6px 18px; margin-top: 16px; }
   .card { padding: 16px; }

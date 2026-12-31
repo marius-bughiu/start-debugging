@@ -23,6 +23,11 @@
   "search.closeAria": "Cerrar búsqueda",
   "search.heading": "Buscar",
   "search.close": "Cerrar",
+  "search.loading": "Cargando el buscador…",
+  "search.unavailable": "No se pudo cargar el buscador. Vuelve a intentarlo o consulta el archivo.",
+  "search.retry": "Volver a intentar",
+  "search.reload": "Recargar página",
+  "search.reloadHint": "El buscador sigue sin cargarse. Recarga la página y vuelve a abrir el buscador o consulta el archivo.",
   "search.devHint": "Índice de búsqueda no disponible en dev. Ejecuta <code>npm run build</code> para generarlo.",
 
   "subscribe.footer.heading": "Boletín por correo",
