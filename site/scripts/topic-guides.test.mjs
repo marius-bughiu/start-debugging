@@ -10,7 +10,10 @@ const root = mkdtempSync(join(tmpdir(), "topic-guides-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 const locales = ["en", "es", "pt-br", "de", "ru", "ja"];
 const prefix = (lang) => lang === "en" ? "" : lang + "/";
-const page = (path) => JSDOM.fragment(readFileSync(join(root, "dist", path, "index.html"), "utf8"));
+const html = (path) => readFileSync(join(root, "dist", path, "index.html"), "utf8");
+const page = (path) => JSDOM.fragment(html(path));
+const identifier = "Get" + "PendingOperation".repeat(4); // 67 unbroken characters
+const articleTitle = (lang, slug) => `${lang} ${slug} ${identifier}`;
 
 // Three scoped guides sort before Flutter when only one topic matches.
 const guides = {
@@ -40,16 +43,18 @@ before(async () => {
     cpSync(join(site, "src", part), join(root, "src", part), { recursive: true });
   }
   for (const lang of locales) {
-    const write = (collection, slug, data) => {
+    const write = (collection, slug, data, day = 1) => {
       const dir = join(root, "src/content", collection, prefix(lang), collection === "blog" ? "2026/01" : "");
       mkdirSync(dir, { recursive: true });
+      const title = collection === "blog" ? articleTitle(lang, slug) : `${lang} ${slug}`;
       writeFileSync(join(dir, slug + ".md"), [
-        "---", `title: ${lang} ${slug}`, `lang: ${lang}`, "pubDate: 2026-01-01", "description: Fixture",
+        "---", `title: ${title}`, `lang: ${lang}`, `pubDate: 2026-01-${String(day).padStart(2, "0")}`,
+        "description: Fixture",
         ...Object.entries(data).map(([key, value]) => `${key}: ${JSON.stringify(value)}`), "---", "",
       ].join("\n"));
     };
     for (const [slug, data] of Object.entries(guides)) write("pillars", slug, data);
-    for (const [slug, tags] of articles) write("blog", slug, { tags });
+    for (const [i, [slug, tags]] of articles.entries()) write("blog", slug, { tags }, i + 1);
   }
   const cwd = process.cwd();
   try {
@@ -57,17 +62,61 @@ before(async () => {
     const { build } = await import("astro");
     await build({
       root, site: "https://fixture.invalid", configFile: false, logLevel: "error", trailingSlash: "always",
-      cacheDir: join(root, "cache"), vite: { cacheDir: join(root, "vite") }, build: { concurrency: 2 },
+      cacheDir: join(root, "cache"), vite: { cacheDir: join(root, "vite") },
+      build: { concurrency: 2, inlineStylesheets: "always" },
     });
   } finally {
     process.chdir(cwd);
   }
 });
 
+// JSDOM can check the built wrapping rules and keyboard targets, but doesn't lay out text.
+function checkTitle(title, expected) {
+  const link = title.closest("a");
+  const window = title.ownerDocument.defaultView;
+  assert.equal(title.textContent, expected);
+  assert.equal(link.tabIndex, 0);
+  link.focus();
+  assert.equal(window.document.activeElement, link);
+  const style = window.getComputedStyle(title);
+  assert.equal(style.overflowWrap, "anywhere");
+  assert.notEqual(style.whiteSpace, "nowrap");
+}
+
 for (const lang of locales) {
+  const articlePath = (slug) => `/${prefix(lang)}2026/01/${slug}/`;
+  test(`${lang} previous and next links allow long titles to wrap with one or both neighbors`, () => {
+    const labels = JSON.parse(readFileSync(join(site, "src/i18n", lang + ".json"), "utf8"));
+    for (const [slug, prev, next] of [
+      ["flutter", null, "dotnet"],
+      ["dotnet", "flutter", "concurrent"],
+      ["scope-only", "missing-scope", null],
+    ]) {
+      const { window } = new JSDOM(html(articlePath(slug)));
+      const nav = window.document.querySelector(".prev-next");
+      assert.equal(window.getComputedStyle(nav).gridTemplateColumns, "1fr 1fr");
+      assert.equal(nav.querySelectorAll("a").length, prev && next ? 2 : 1);
+      for (const [rel, target] of Object.entries({ prev, next })) {
+        if (!target) continue;
+        const link = nav.querySelector(`a[rel="${rel}"]`);
+        assert.equal(link.getAttribute("href"), articlePath(target));
+        assert.equal(link.querySelector(".prev-next-label").textContent, labels[`post.${rel}`]);
+        checkTitle(link.querySelector(".prev-next-title"), articleTitle(lang, target));
+      }
+      window.close();
+    }
+  });
+
+  test(`${lang} guide rows keep full, focusable article titles with a long identifier`, () => {
+    const { window } = new JSDOM(html(`/${prefix(lang)}pillars/alpha/`));
+    const link = window.document.querySelector(`.pillar-index-item a[href="${articlePath("dotnet")}"]`);
+    checkTitle(link, articleTitle(lang, "dotnet"));
+    window.close();
+  });
+
   for (const [slug, , expected] of articles) {
     test(`${lang} ${slug} recommends only local guides that index the article`, () => {
-      const path = `/${prefix(lang)}2026/01/${slug}/`;
+      const path = articlePath(slug);
       const article = page(path);
       const links = [...article.querySelectorAll(".topic-guides a")];
       assert.deepEqual(links.map((a) => a.getAttribute("href")),
