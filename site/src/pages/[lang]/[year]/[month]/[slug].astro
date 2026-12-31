@@ -1,5 +1,6 @@
 ---
 import ArticleBack from "../../../../components/ArticleBack.astro";
+import ArticleCopyLink from "../../../../components/ArticleCopyLink.astro";
 import ArticleSubscribe from "../../../../components/ArticleSubscribe.astro";
 import BaseLayout from "../../../../layouts/BaseLayout.astro";
 import TableOfContents from "../../../../components/TableOfContents.astro";
@@ -134,14 +135,7 @@ const langPrefix = `${baseUrl}${lang}/`;
         <a class="share-btn" href={shareHn} rel="noopener" target="_blank" data-share="hn">Hacker News</a>
         <a class="share-btn" href={shareReddit} rel="noopener" target="_blank" data-share="reddit">Reddit</a>
         <a class="share-btn" href={shareLinkedIn} rel="noopener" target="_blank" data-share="linkedin">LinkedIn</a>
-        <button
-          class="share-btn"
-          type="button"
-          data-copy-link
-          data-copy-url={canonicalUrl}
-          data-copied-label={t("post.copied", lang)}
-          data-copy-failed-label={t("post.copyFailed", lang)}
-        >{t("post.copyLink", lang)}</button>
+        <ArticleCopyLink canonicalUrl={canonicalUrl} lang={lang} />
       </div>
 
       <div class="row">
@@ -193,22 +187,3 @@ const langPrefix = `${baseUrl}${lang}/`;
     </div>
   </div>
 </BaseLayout>
-
-<script>
-  document.querySelectorAll<HTMLButtonElement>("button[data-copy-link]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const url = btn.getAttribute("data-copy-url") ?? window.location.href;
-      const original = btn.textContent;
-      try {
-        await navigator.clipboard.writeText(url);
-        btn.textContent = btn.dataset.copiedLabel ?? "Copied!";
-      } catch (err) {
-        btn.textContent = btn.dataset.copyFailedLabel ?? "Copy failed";
-        console.error(err);
-      }
-      setTimeout(() => {
-        btn.textContent = original;
-      }, 1500);
-    });
-  });
-</script>
