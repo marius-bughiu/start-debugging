@@ -5,7 +5,7 @@ import { enableSearch } from "../src/lib/search-dialog.js";
 
 const article = "https://fixture.invalid/preview/blog/pt-br/2026/01/example/";
 
-function openSearch(context) {
+function dialogFixture(context, { url = article, state = null, type = "navigate" } = {}) {
   const { window } = new JSDOM(`
     <div class="header-search">
       <span class="header-search-trigger">Search</span>
@@ -21,8 +21,10 @@ function openSearch(context) {
       <div id="pagefind-search"></div>
     </div>
     <article><h2 id="section">Section</h2><h3 id="next" tabindex="0">Next</h3></article>
-  `, { url: article, pretendToBeVisual: true });
+  `, { url, pretendToBeVisual: true });
   context.after(() => window.close());
+  window.history.replaceState(state, "");
+  window.performance.getEntriesByType = name => name === "navigation" ? [{ type }] : [];
   const { document } = window;
   const find = selector => document.querySelector(selector);
   const frame = () => new Promise(resolve => window.requestAnimationFrame(resolve));
@@ -36,7 +38,6 @@ function openSearch(context) {
   };
   enableSearch(window, async () => ({ options() {}, search() {} }));
   const opener = find("[data-search-open]");
-  opener.click();
   const finish = async (result = "load") => {
     for (const asset of document.head.querySelectorAll("script,link")) {
       asset.dispatchEvent(new window.Event(result));
@@ -52,6 +53,12 @@ function openSearch(context) {
     window, document, frame, opener, find, finish, press,
     edits: () => edits, overlay: find("[data-search-overlay]"),
   };
+}
+
+function openSearch(context) {
+  const dialog = dialogFixture(context);
+  dialog.opener.click();
+  return dialog;
 }
 
 async function search(context) {
@@ -233,4 +240,176 @@ test("a new tab keeps Search open even when the fragment already matches", async
   await frame();
   assert.equal(overlay.hidden, false);
   assert.equal(document.activeElement, link);
+});
+
+const result = new URL("../other/#details", article).href;
+const original = { reader: { sort: "recent" } };
+
+function follow(dialog, href = result, options = {}) {
+  const { window, link, find } = dialog;
+  find("#pagefind-search input").value = "buffer limits";
+  link.href = href;
+  link.focus();
+  // JSDOM cannot follow links between documents. Exercise the bubbling click
+  // and drive the outgoing and incoming page transitions separately.
+  const event = Object.assign(new window.Event("click", { bubbles: true, cancelable: true }),
+    { button: 0, ...options });
+  link.firstChild.dispatchEvent(event);
+  return event;
+}
+
+function leave({ window }, persisted = false) {
+  window.dispatchEvent(new window.PageTransitionEvent("pagehide", { persisted }));
+  return structuredClone(window.history.state);
+}
+
+async function savedSearch(context) {
+  const dialog = await search(context);
+  const { window } = dialog;
+  window.history.replaceState(original, "");
+  const length = window.history.length;
+  assert.equal(follow(dialog).defaultPrevented, false);
+  assert.deepEqual(window.history.state, original);
+  const state = leave(dialog);
+  assert.equal(window.history.length, length);
+  assert.equal(window.location.href, article);
+  assert.equal(window.localStorage.length + window.sessionStorage.length, 0);
+  assert.deepEqual(state.reader, original.reader);
+  return state;
+}
+
+function renderResult({ document, find }) {
+  const link = document.createElement("a");
+  link.href = result;
+  link.textContent = "Details";
+  find("#pagefind-search").append(link);
+  return link;
+}
+
+test("a fresh history return restores the query once and focuses the exact delayed result", async context => {
+  const state = await savedSearch(context);
+  const dialog = dialogFixture(context, { state, type: "back_forward" });
+  const { window, document, overlay, find, finish, edits, frame } = dialog;
+  assert.equal(overlay.hidden, false);
+  assert.equal(document.activeElement.value, "buffer limits");
+  await finish();
+  const field = find("#pagefind-search input");
+  assert.equal(field.value, "buffer limits");
+  assert.equal(edits(), 1);
+  find("#pagefind-search a").href = result.split("#")[0];
+  await frame();
+  assert.equal(document.activeElement, field, "missing subresult leaves focus in the field");
+  const link = renderResult(dialog);
+  await frame();
+  assert.equal(document.activeElement, link);
+  assert.equal(window.location.href, article);
+  assert.deepEqual(window.history.state, original);
+  // Forward followed by Back should still return to the open search.
+  const again = dialogFixture(context, { state: leave(dialog), type: "back_forward" });
+  assert.equal(again.document.activeElement.value, "buffer limits");
+  await again.finish();
+  again.press("Escape");
+  assert.equal(again.document.activeElement, again.opener);
+  again.opener.click();
+  assert.equal(again.document.activeElement, again.find("#pagefind-search input"));
+  assert.equal(again.document.activeElement.value, "buffer limits");
+  assert.equal(again.edits(), 1);
+  assert.deepEqual(leave(again), original, "dismissal disarms subsequent history returns");
+});
+
+test("a cached return reuses the live results and dismissal survives another pageshow", async context => {
+  const dialog = await search(context);
+  const { window, document, link, opener, find, edits, overlay } = dialog;
+  follow(dialog);
+  leave(dialog, true);
+  find("#pagefind-search input").value = ""; // Simulate a reset of autocomplete=off fields.
+  link.blur();
+  const show = () => window.dispatchEvent(new window.PageTransitionEvent("pageshow", { persisted: true }));
+  show();
+  assert.equal(document.activeElement, link);
+  assert.equal(find("#pagefind-search input").value, "buffer limits");
+  assert.equal(edits(), 0);
+  assert.equal(document.querySelectorAll("script").length, 1);
+  find("[data-search-close]").click();
+  assert.equal(leave(dialog, true), null);
+  show();
+  assert.equal(overlay.hidden, true);
+  assert.equal(document.activeElement, opener);
+});
+
+test("restoration respects early typing, Retry, focus changes and dismissal before results", async context => {
+  const state = await savedSearch(context);
+  for (const action of ["edit", "caret", "focus", "close", "retry"]) {
+    const dialog = dialogFixture(context, { state, type: "back_forward" });
+    const { document, find, finish, frame, press, opener } = dialog;
+    if (action === "edit") document.activeElement.value = "revised";
+    if (action === "caret") press("ArrowLeft");
+    if (action === "retry") {
+      await finish("error");
+      assert.equal(document.activeElement, find("[data-search-retry]"));
+      document.activeElement.click();
+    }
+    await finish();
+    const field = find("#pagefind-search input");
+    assert.equal(field?.value, action === "edit" ? "revised" : "buffer limits");
+    if (action === "focus") find("[data-search-close]").focus();
+    if (action === "close") press("Escape");
+    const link = renderResult(dialog);
+    await frame();
+    const expected = { edit: field, caret: field, focus: find("[data-search-close]"), close: opener, retry: link };
+    assert.equal(document.activeElement, expected[action], action);
+  }
+});
+
+test("incompatible or unavailable history doesn't disturb navigation or a cached return", async context => {
+  const dialog = await search(context);
+  const { window, document, link, find } = dialog;
+  for (const state of ["opaque", [1, 2], { sdSearch: "other feature" }]) {
+    window.history.replaceState(state, "");
+    follow(dialog);
+    assert.deepEqual(leave(dialog), state);
+  }
+  window.history.replaceState(original, "");
+  window.history.replaceState = () => { throw new window.DOMException("blocked", "SecurityError"); };
+  assert.equal(follow(dialog).defaultPrevented, false);
+  assert.deepEqual(leave(dialog, true), original);
+  link.remove();
+  window.dispatchEvent(new window.PageTransitionEvent("pageshow", { persisted: true }));
+  assert.equal(document.activeElement, find("#pagefind-search input"));
+  assert.equal(document.activeElement.value, "buffer limits");
+});
+
+test("only the original entry on traversal can reopen Search, never a reload or translation", async context => {
+  const state = await savedSearch(context);
+  for (const options of [{ state }, { state, type: "reload" }, { type: "back_forward" },
+    { state, type: "back_forward", url: result },
+    { state, type: "back_forward", url: article.replace("/pt-br/", "/ja/") }]) {
+    const { overlay, document } = dialogFixture(context, options);
+    assert.ok(overlay.hidden);
+    assert.equal(document.head.childElementCount, 0);
+  }
+});
+
+test("modified, cancelled, alternate target and non-site clicks cannot arm a return", async context => {
+  const dialog = await search(context);
+  const { window, document, link } = dialog;
+  window.history.replaceState(original, "");
+  for (const options of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+    assert.equal(follow(dialog, result, options).defaultPrevented, false);
+    assert.deepEqual(leave(dialog), original);
+  }
+  for (const href of ["https://other.invalid/", "/preview/blogger/post/", "#missing"]) {
+    follow(dialog, href);
+    assert.deepEqual(leave(dialog), original);
+  }
+  document.addEventListener("click", event => event.preventDefault(), { once: true });
+  follow(dialog);
+  assert.deepEqual(leave(dialog), original);
+  link.target = "_blank";
+  follow(dialog);
+  assert.deepEqual(leave(dialog), original);
+  link.target = "";
+  link.download = "example";
+  follow(dialog);
+  assert.deepEqual(leave(dialog), original);
 });
