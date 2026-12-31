@@ -23,10 +23,3 @@ const translations = buildLocaleUrlMap(siteOrigin, (lang) =>
 >
   <slot />
 </BaseLayout>
-
-<style>
-  /* Without the theme picker, a wrapped header can leave the menu off-screen. */
-  :global(:root:not([data-theme]) .header-actions) {
-    margin-inline-start: auto;
-  }
-</style>
