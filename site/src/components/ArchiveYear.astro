@@ -12,8 +12,7 @@ interface Props {
 const { lang, year, total, months } = Astro.props;
 const yearId = `y-${year}`;
 const summaryId = `${yearId}-months`;
-const articleUrl = (post: BlogPost) =>
-  lang === "en" ? `${import.meta.env.BASE_URL}${post.slug}/` : urlPathForPost(post);
+const articleUrl = (post: BlogPost) => import.meta.env.BASE_URL + urlPathForPost(post).slice(1);
 const sections = months.map(({ month, posts }) => ({
   id: `${yearId}-m-${month}`,
   name: t(`month.${Number(month)}` as TranslationKey, lang),
