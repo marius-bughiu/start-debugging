@@ -1,4 +1,5 @@
 ---
+import ArticleBack from "../../../../components/ArticleBack.astro";
 import ArticleSubscribe from "../../../../components/ArticleSubscribe.astro";
 import BaseLayout from "../../../../layouts/BaseLayout.astro";
 import TableOfContents from "../../../../components/TableOfContents.astro";
@@ -187,7 +188,7 @@ const langPrefix = `${baseUrl}${lang}/`;
       <Giscus post={post} />
 
       <div class="row" style="margin-top: 14px;">
-        <a class="pill" href={langPrefix}>{t("nav.back", lang)}</a>
+        <ArticleBack lang={lang} />
       </div>
     </div>
   </div>
