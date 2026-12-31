@@ -15,6 +15,7 @@ interface Props {
 
 const { post, limit } = Astro.props;
 const lang = langOf(post);
+const baseUrl = import.meta.env.BASE_URL;
 const guides = rankTopicGuides(post, await getPublishedPillars(lang), limit);
 
 const headings: Record<Locale, string> = {
@@ -32,7 +33,7 @@ const headings: Record<Locale, string> = {
     <h2 class="h2" id="topic-guides-heading">{headings[lang]}</h2>
     <ul class="topic-guides-list">
       {guides.map((pillar) => (
-        <li><a href={urlPathForPillar(pillar)}>{pillar.data.title}</a></li>
+        <li><a href={baseUrl + urlPathForPillar(pillar).slice(1)}>{pillar.data.title}</a></li>
       ))}
     </ul>
   </nav>

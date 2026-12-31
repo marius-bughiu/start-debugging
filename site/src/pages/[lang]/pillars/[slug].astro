@@ -114,7 +114,7 @@ const langPrefix = `${baseUrl}${lang}/`;
             <ul class="pillar-index-list">
               {items.map((p) => (
                 <li class="pillar-index-item">
-                  <a href={urlPathForPost(p)}>{p.data.title}</a>
+                  <a href={baseUrl + urlPathForPost(p).slice(1)}>{p.data.title}</a>
                   {p.data.description ? (
                     <p class="muted">{p.data.description}</p>
                   ) : null}

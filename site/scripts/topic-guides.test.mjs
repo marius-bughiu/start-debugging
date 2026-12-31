@@ -10,8 +10,10 @@ const root = mkdtempSync(join(tmpdir(), "topic-guides-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 const locales = ["en", "es", "pt-br", "de", "ru", "ja"];
 const prefix = (lang) => lang === "en" ? "" : lang + "/";
-const html = (path) => readFileSync(join(root, "dist", path, "index.html"), "utf8");
-const page = (path) => JSDOM.fragment(html(path));
+const builds = [
+  { base: "/", outDir: join(root, "dist-root") },
+  { base: "/preview/blog/", outDir: join(root, "dist-nested") },
+];
 const identifier = "Get" + "PendingOperation".repeat(4); // 67 unbroken characters
 const articleTitle = (lang, slug) => `${lang} ${slug} ${identifier}`;
 
@@ -60,11 +62,13 @@ before(async () => {
   try {
     process.chdir(root);
     const { build } = await import("astro");
-    await build({
-      root, site: "https://fixture.invalid", configFile: false, logLevel: "error", trailingSlash: "always",
-      cacheDir: join(root, "cache"), vite: { cacheDir: join(root, "vite") },
-      build: { concurrency: 2, inlineStylesheets: "always" },
-    });
+    for (const { base, outDir } of builds) {
+      await build({
+        root, base, outDir, site: "https://fixture.invalid", configFile: false, logLevel: "error", trailingSlash: "always",
+        cacheDir: join(root, "cache"), vite: { cacheDir: join(root, "vite") },
+        build: { concurrency: 2, inlineStylesheets: "always" },
+      });
+    }
   } finally {
     process.chdir(cwd);
   }
@@ -83,9 +87,33 @@ function checkTitle(title, expected) {
   assert.notEqual(style.whiteSpace, "nowrap");
 }
 
-for (const lang of locales) {
-  const articlePath = (slug) => `/${prefix(lang)}2026/01/${slug}/`;
-  test(`${lang} previous and next links allow long titles to wrap with one or both neighbors`, () => {
+for (const build of builds) {
+  for (const lang of locales) testNavigation(lang, build);
+}
+
+function testNavigation(lang, { base, outDir }) {
+  const home = base + prefix(lang);
+  const articlePath = (slug) => `${home}2026/01/${slug}/`;
+  const html = (path) => {
+    assert.ok(path.startsWith(home), path);
+    return readFileSync(join(outDir, path.slice(base.length), "index.html"), "utf8");
+  };
+  const page = (path) => JSDOM.fragment(html(path));
+
+  test(`${home} related titles and topic tags stay in the same locale`, () => {
+    const { window } = new JSDOM(html(articlePath("flutter")));
+    const links = [...window.document.querySelectorAll(".related-article-title")];
+    assert.deepEqual(links.map((a) => a.getAttribute("href")).sort(),
+      [articlePath("missing-scope"), articlePath("mixed")]);
+    for (const link of links) {
+      checkTitle(link, page(link.getAttribute("href")).querySelector("h1").textContent);
+      const tag = link.closest("li").querySelector(".related-article-meta a");
+      assert.equal(tag.getAttribute("href"), home + "tag/async/");
+    }
+    window.close();
+  });
+
+  test(`${home} previous and next links allow long titles to wrap with one or both neighbors`, () => {
     const labels = JSON.parse(readFileSync(join(site, "src/i18n", lang + ".json"), "utf8"));
     for (const [slug, prev, next] of [
       ["flutter", null, "dotnet"],
@@ -107,20 +135,21 @@ for (const lang of locales) {
     }
   });
 
-  test(`${lang} guide rows keep full, focusable article titles with a long identifier`, () => {
-    const { window } = new JSDOM(html(`/${prefix(lang)}pillars/alpha/`));
+  test(`${home} guide rows keep full, focusable article titles with a long identifier`, () => {
+    const { window } = new JSDOM(html(`${home}pillars/alpha/`));
     const link = window.document.querySelector(`.pillar-index-item a[href="${articlePath("dotnet")}"]`);
+    assert.ok(link, articlePath("dotnet"));
     checkTitle(link, articleTitle(lang, "dotnet"));
     window.close();
   });
 
   for (const [slug, , expected] of articles) {
-    test(`${lang} ${slug} recommends only local guides that index the article`, () => {
+    test(`${home} ${slug} recommends only local guides that index the article`, () => {
       const path = articlePath(slug);
       const article = page(path);
       const links = [...article.querySelectorAll(".topic-guides a")];
       assert.deepEqual(links.map((a) => a.getAttribute("href")),
-        expected.map((guide) => `/${prefix(lang)}pillars/${guide}/`));
+        expected.map((guide) => `${home}pillars/${guide}/`));
       if (!expected.length) assert.equal(article.querySelector(".topic-guides"), null);
       for (const link of links) {
         const guide = page(link.getAttribute("href"));
