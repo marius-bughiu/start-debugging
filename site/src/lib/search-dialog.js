@@ -1,5 +1,33 @@
+// Only the departing history entry owns this search. Never add a navigation,
+// change its URL or use shared storage. Leave non-record state alone.
+function saveSearch(window, search) {
+  try {
+    const state = window.history.state;
+    if (state !== null && (Object.getPrototypeOf(state) !== Object.prototype || 'sdSearch' in state)) return;
+    window.history.replaceState({ ...state, sdSearch: { ...search, wasNull: state === null } }, '');
+  } catch {
+    // History may be unavailable. A cached document still has its live UI.
+  }
+}
+
+function takeSearch(window) {
+  try {
+    const state = window.history.state;
+    const saved = state?.sdSearch;
+    if (!saved || saved.source !== window.location.href || typeof saved.query !== 'string' ||
+        !saved.query.trim() || typeof saved.href !== 'string' || typeof saved.wasNull !== 'boolean') return;
+    const rest = { ...state };
+    delete rest.sdSearch;
+    window.history.replaceState(saved.wasNull && !Object.keys(rest).length ? null : rest, '');
+    return saved;
+  } catch {
+    // Keep normal visits and the manual Search control independent of history.
+  }
+}
+
 export function enableSearch(window, importEngine = url => import(url)) {
   const { document } = window;
+  const view = document.defaultView;
   const overlay = document.querySelector('[data-search-overlay]');
   const header = document.querySelector('.header-search');
   const opener = header.querySelector('template').content.querySelector('button');
@@ -13,6 +41,37 @@ export function enableSearch(window, importEngine = url => import(url)) {
   let input;
   let composing = false;
   let failedBefore = false;
+  let selection;
+  let resultClick;
+  let stopWaiting;
+
+  function selectedLink() {
+    return Array.from(target.querySelectorAll('a[href]')).find(a => a.href === selection.href);
+  }
+
+  // Pagefind renders results and section links asynchronously. Give up if
+  // the reader moves on, or if the selected result is no longer in the index.
+  function waitForResult() {
+    if (!selection || input.value !== selection.query || document.activeElement !== input) return;
+    const observer = new window.MutationObserver(check);
+    const timeout = window.setTimeout(stop, 5000);
+    function stop() {
+      observer.disconnect();
+      window.clearTimeout(timeout);
+      input.removeEventListener('blur', stop);
+      stopWaiting = undefined;
+    }
+    function check() {
+      const link = selectedLink();
+      if (!link) return;
+      stop();
+      link.focus();
+    }
+    stopWaiting = stop;
+    input.addEventListener('blur', stop);
+    observer.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+    check();
+  }
 
   // A real, form-free field lets the browser handle early edits, paste and IME.
   const draft = document.createElement('input');
@@ -40,6 +99,7 @@ export function enableSearch(window, importEngine = url => import(url)) {
       input.setSelectionRange(draft.selectionStart, draft.selectionEnd, draft.selectionDirection);
       draft.value = '';
       input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      waitForResult();
     }
   }
 
@@ -83,12 +143,16 @@ export function enableSearch(window, importEngine = url => import(url)) {
         }
         new window.PagefindUI({
           element: '#pagefind-search',
+          // Include results previously revealed with Load more.
+          pageSize: Number.isSafeInteger(selection?.count) && selection.count > 5 ? selection.count : undefined,
           showSubResults: true,
           showImages: false,
           resetStyles: false,
         });
         input = target.querySelector('input');
         if (!input) throw new Error('Missing Pagefind input');
+        input.autocomplete = 'off';
+        input.spellcheck = false;
         status.textContent = '';
       } catch {
         css.remove();
@@ -110,6 +174,9 @@ export function enableSearch(window, importEngine = url => import(url)) {
   }
 
   function hideOverlay() {
+    stopWaiting?.();
+    selection = undefined;
+    resultClick = undefined;
     overlay.hidden = true;
     document.documentElement.style.overflow = '';
     // A retry can reuse a draft. A new interaction must not inherit it.
@@ -119,16 +186,44 @@ export function enableSearch(window, importEngine = url => import(url)) {
   }
   function closeOverlay() {
     hideOverlay();
-    opener.focus();
+    opener.focus({ preventScroll: true });
   }
+
+  overlay.addEventListener('input', event => {
+    if (event.target.value !== selection?.query) {
+      stopWaiting?.();
+      selection = undefined;
+    }
+  });
+  function interruptFocus(event) {
+    // The reader can move the caret even before Pagefind mounts.
+    if (event.target === draft) selection = undefined;
+    stopWaiting?.();
+  }
+  overlay.addEventListener('keydown', interruptFocus);
+  overlay.addEventListener('pointerdown', interruptFocus);
 
   target.addEventListener('click', event => {
     if (overlay.hidden || event.defaultPrevented || event.button !== 0 ||
         event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest('a[href]');
-    if (!link?.hash || link.hasAttribute('download')) return;
+    if (!link || link.hasAttribute('download')) return;
     const linkTarget = link.target || document.querySelector('base[target]')?.target;
     if (linkTarget && linkTarget.toLowerCase() !== '_self') return;
+
+    const { location } = window;
+    if (link.pathname !== location.pathname || link.search !== location.search) {
+      const base = new URL('../', new URL(overlay.dataset.pagefind, document.baseURI));
+      if (link.origin !== location.origin || !link.pathname.startsWith(base.pathname) ||
+          link.username || link.password || !input?.value.trim()) return;
+      resultClick = event;
+      selection = {
+        source: location.href, href: link.href, query: input.value,
+        count: target.querySelectorAll('.pagefind-ui__result').length,
+      };
+      return;
+    }
+    if (!link.hash) return;
 
     // Let the anchor handle scrolling and history, including repeat visits to
     // the same fragment (no hashchange). Check the browser's resolved target
@@ -145,6 +240,24 @@ export function enableSearch(window, importEngine = url => import(url)) {
       }
       section.focus({ preventScroll: true });
     });
+  });
+
+  // A later click handler can still cancel navigation. Wait for pagehide
+  // before saving anything, and keep the live selection for the back cache.
+  view.addEventListener('pagehide', () => {
+    stopWaiting?.();
+    if (resultClick?.defaultPrevented || selection?.source !== view.location.href ||
+        selection?.query !== input?.value) selection = undefined;
+    resultClick = undefined;
+    if (selection) saveSearch(view, selection);
+  });
+  view.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    takeSearch(view);
+    if (!selection || overlay.hidden || !input) return;
+    // The form control may have been reset even though Pagefind survived.
+    input.value = selection.query;
+    (selectedLink() || input).focus();
   });
 
   opener.addEventListener('click', openOverlay);
@@ -186,4 +299,12 @@ export function enableSearch(window, importEngine = url => import(url)) {
   opener.append(...header.querySelector('.header-search-trigger').childNodes);
   header.replaceChildren(opener);
   if (focused) opener.focus({ preventScroll: true });
+
+  const saved = takeSearch(view);
+  if (saved && (view.navigation?.activation?.navigationType === 'traverse' ||
+      view.performance.getEntriesByType?.('navigation')[0]?.type === 'back_forward')) {
+    selection = saved;
+    draft.value = saved.query;
+    openOverlay();
+  }
 }
