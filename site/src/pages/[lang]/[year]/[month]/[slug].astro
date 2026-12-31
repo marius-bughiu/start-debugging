@@ -171,13 +171,13 @@ const langPrefix = `${baseUrl}${lang}/`;
       {(prev || next) ? (
         <nav class="prev-next" aria-label={t("post.navigation", lang)}>
           {prev ? (
-            <a class="prev-next-item prev-next-prev" href={urlPathForPost(prev)} rel="prev">
+            <a class="prev-next-item prev-next-prev" href={baseUrl + urlPathForPost(prev).slice(1)} rel="prev">
               <span class="prev-next-label">{t("post.prev", lang)}</span>
               <span class="prev-next-title">{prev.data.title}</span>
             </a>
           ) : <span class="prev-next-item prev-next-empty" />}
           {next ? (
-            <a class="prev-next-item prev-next-next" href={urlPathForPost(next)} rel="next">
+            <a class="prev-next-item prev-next-next" href={baseUrl + urlPathForPost(next).slice(1)} rel="next">
               <span class="prev-next-label">{t("post.next", lang)}</span>
               <span class="prev-next-title">{next.data.title}</span>
             </a>

@@ -23,7 +23,7 @@ const prefix = lang === "en" ? baseUrl : `${baseUrl}${lang}/`;
         const topic = relatedTopicTags(post, candidate)[0];
         return (
           <li>
-            <a class="related-article-title" href={urlPathForPost(candidate)}>{candidate.data.title}</a>
+            <a class="related-article-title" href={baseUrl + urlPathForPost(candidate).slice(1)}>{candidate.data.title}</a>
             <div class="related-article-meta">
               {topic && <a href={`${prefix}tag/${topic}/`}>{tagTitle(topic)}</a>}
               <span>{`${estimateReadingTimeMinutes(candidate.body, lang)} ${t("post.minRead", lang)}`}</span>
