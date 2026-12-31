@@ -1,5 +1,6 @@
 ---
 import ArticleBack from "../../../components/ArticleBack.astro";
+import ArticleCopyLink from "../../../components/ArticleCopyLink.astro";
 import ArticleSubscribe from "../../../components/ArticleSubscribe.astro";
 import BaseLayout from "../../../layouts/BaseLayout.astro";
 import TableOfContents from "../../../components/TableOfContents.astro";
@@ -117,7 +118,7 @@ const related = await getRelatedPosts(post, 4);
         <a class="share-btn" href={shareHn} rel="noopener" target="_blank" data-share="hn">Hacker News</a>
         <a class="share-btn" href={shareReddit} rel="noopener" target="_blank" data-share="reddit">Reddit</a>
         <a class="share-btn" href={shareLinkedIn} rel="noopener" target="_blank" data-share="linkedin">LinkedIn</a>
-        <button class="share-btn" type="button" data-copy-link data-copy-url={canonicalUrl}>Copy link</button>
+        <ArticleCopyLink canonicalUrl={canonicalUrl} lang={lang} />
       </div>
 
       <div class="row">
@@ -169,23 +170,3 @@ const related = await getRelatedPosts(post, 4);
     </div>
   </div>
 </BaseLayout>
-
-<script>
-  // Copy-link button: writes canonical URL to clipboard and gives a visual ack.
-  document.querySelectorAll<HTMLButtonElement>("button[data-copy-link]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const url = btn.getAttribute("data-copy-url") ?? window.location.href;
-      const original = btn.textContent;
-      try {
-        await navigator.clipboard.writeText(url);
-        btn.textContent = "Copied!";
-      } catch (err) {
-        btn.textContent = "Copy failed";
-        console.error(err);
-      }
-      setTimeout(() => {
-        btn.textContent = original;
-      }, 1500);
-    });
-  });
-</script>
