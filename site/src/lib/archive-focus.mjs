@@ -1,21 +1,37 @@
 // Consume just our pointer, preserving Search and any other entry state.
-function takePath(view) {
+function takePath(view, key, source) {
   try {
     const state = view.history.state;
-    const saved = state?.sdArchive;
+    const saved = state?.[key];
     if (typeof saved?.path !== "string" || typeof saved.wasNull !== "boolean") return;
     const rest = { ...state };
-    delete rest.sdArchive;
+    delete rest[key];
     view.history.replaceState(saved.wasNull && !Object.keys(rest).length ? null : rest, "");
-    return saved.path;
+    if (!source || saved.source === source) return saved.path;
   } catch {
     // History may be unavailable.
   }
 }
 
 export function enableArchiveFocus(view) {
+  enableListingFocus(view, {
+    key: "sdArchive", selector: ".archive-list a.archive-link[href]",
+    home: new URL("../", view.location.href).pathname,
+  });
+}
+
+export function enableTagFocus(view) {
+  const home = view.document.querySelector("[data-tag-home]")?.dataset.tagHome;
+  if (!home) return;
+  // The same article can appear under multiple tags or move between pages.
+  enableListingFocus(view, {
+    key: "sdTag", selector: "[data-tag-home] a.post-card-title-link[href]",
+    home, source: view.location.pathname,
+  });
+}
+
+function enableListingFocus(view, { key, selector, home, source = null }) {
   const { document, location } = view;
-  const selector = ".archive-list a.archive-link[href]";
   let departure;
 
   // Keyboard activation generates a zero-detail click. Let the browser follow
@@ -29,7 +45,6 @@ export function enableArchiveFocus(view) {
     const target = link.target || document.querySelector("base[target]")?.target;
     if (target && target.toLowerCase() !== "_self") return;
     // Only a clean article path within this deployment and locale can be saved.
-    const home = new URL("../", location.href).pathname;
     if (link.href !== location.origin + link.pathname || !link.pathname.startsWith(home) ||
         !/^\d{4}\/\d{2}\//.test(link.pathname.slice(home.length))) return;
     departure = { link, event };
@@ -51,9 +66,10 @@ export function enableArchiveFocus(view) {
     if (!leaving || leaving.event?.defaultPrevented || leaving.link !== document.activeElement) return;
     try {
       const state = view.history.state;
-      if (state !== null && (Object.getPrototypeOf(state) !== Object.prototype || "sdArchive" in state)) return;
-      const sdArchive = { path: leaving.link.pathname, wasNull: state === null };
-      view.history.replaceState({ ...state, sdArchive }, "");
+      if (state !== null && (Object.getPrototypeOf(state) !== Object.prototype || key in state)) return;
+      const saved = { path: leaving.link.pathname, wasNull: state === null };
+      if (source) saved.source = source;
+      view.history.replaceState({ ...state, [key]: saved }, "");
     } catch {
       // Keep native navigation and scroll restoration independent of history writes.
     }
@@ -63,12 +79,12 @@ export function enableArchiveFocus(view) {
   // by Back has no second click, so remember the link while it still has focus.
   view.addEventListener("pageshow", event => {
     if (!event.persisted) return;
-    const path = takePath(view);
+    const path = takePath(view, key, source);
     const link = document.activeElement;
     if (link?.matches(selector) && link.pathname === path) departure = { link };
   });
 
-  const path = takePath(view);
+  const path = takePath(view, key, source);
   if (!path || (view.navigation?.activation?.navigationType !== "traverse" &&
       view.performance.getEntriesByType?.("navigation")[0]?.type !== "back_forward")) return;
   const link = Array.from(document.querySelectorAll(selector))

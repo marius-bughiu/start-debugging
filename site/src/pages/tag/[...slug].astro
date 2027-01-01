@@ -33,7 +33,7 @@ const nextHref = page < totalPages ? `${tagBase}${page + 1}/` : null;
     </p>
   </section>
 
-  <section class="stack" style="margin-top: 18px;">
+  <section class="stack" style="margin-top: 18px;" data-tag-home={baseUrl}>
     {posts.map((post) => (
       <article class="panel card stack post-card">
         <div class="row">
@@ -56,4 +56,10 @@ const nextHref = page < totalPages ? `${tagBase}${page + 1}/` : null;
     {prevHref ? <a class="pill" href={prevHref}>Prev</a> : null}
     {nextHref ? <a class="pill" href={nextHref}>Next</a> : null}
   </div>
+
+  <script>
+    import { enableTagFocus } from "../../lib/archive-focus.mjs";
+
+    enableTagFocus(window);
+  </script>
 </BaseLayout>
