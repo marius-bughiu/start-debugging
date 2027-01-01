@@ -877,7 +877,7 @@ footer {
 
 .archive-item {
   display: grid;
-  grid-template-columns: 112px 1fr;
+  grid-template-columns: minmax(112px, max-content) minmax(0, 1fr);
   gap: 12px;
   align-items: baseline;
   padding: 4px 0;

@@ -26,6 +26,8 @@ const locales = {
 };
 const fullYear = Array.from({ length: 12 }, (_, i) => String(12 - i).padStart(2, "0"));
 const prefix = (lang) => lang === "en" ? "" : lang + "/";
+const longTitle = "System.Collections.Generic.Dictionary<System.String," +
+  "System.Collections.Generic.IReadOnlyList<System.Int32>>.TryGetValue";
 
 before(async () => {
   // Exercise the real routes and published-post filter with an isolated collection.
@@ -47,7 +49,8 @@ before(async () => {
       const file = join(root, "src/content/blog", prefix(lang) + slug + ".md");
       mkdirSync(dirname(file), { recursive: true });
       const date = slug.slice(0, 7).replace("/", "-") + "-0" + day;
-      writeFileSync(file, `---\ntitle: ${slug}\nlang: ${lang}\npubDate: ${date}\ndraft: ${draft}\n---\n`);
+      const title = slug === "2026/05/second" ? longTitle : slug;
+      writeFileSync(file, `---\ntitle: ${title}\nlang: ${lang}\npubDate: ${date}\ndraft: ${draft}\n---\n`);
     }
   }
 
@@ -72,6 +75,30 @@ const href = (link) => link.getAttribute("href");
 
 const archive = origin + "/preview/blog/de/archive/#y-2026-m-05";
 const story = "/preview/blog/de/2026/05/first/";
+
+test("archive rows reserve space for enlarged dates and let long titles wrap", t => {
+  const { outDir } = builds[0];
+  const { window } = new JSDOM(readFileSync(join(outDir, "archive/index.html"), "utf8"));
+  t.after(() => window.close());
+  const { document } = window;
+  for (const link of document.querySelectorAll('link[rel="stylesheet"][href^="/_astro/"]')) {
+    const style = document.createElement("style");
+    style.textContent = readFileSync(join(outDir, href(link)), "utf8");
+    link.replaceWith(style);
+  }
+
+  // JSDOM has no layout engine. Check the sizing rules applied by the built CSS.
+  const item = document.querySelector("#y-2026-m-05 .archive-item");
+  const date = item.querySelector(".archive-date");
+  const link = item.querySelector(".archive-link");
+  assert.equal(text(date), "2026-05-03");
+  assert.equal(text(link), longTitle);
+  assert.equal(window.getComputedStyle(date).whiteSpace, "nowrap");
+  assert.equal(window.getComputedStyle(link).overflowWrap, "anywhere");
+  const row = window.getComputedStyle(item);
+  assert.match(row.gridTemplateColumns, /^minmax\(112px,\s*max-content\) minmax\(0,\s*1fr\)$/);
+  assert.equal(row.gap, "12px");
+});
 
 function visit(t, { state = null, type = "navigate", url = archive, prepare } = {}) {
   const html = readFileSync(join(builds[1].outDir, "de/archive/index.html"), "utf8");
