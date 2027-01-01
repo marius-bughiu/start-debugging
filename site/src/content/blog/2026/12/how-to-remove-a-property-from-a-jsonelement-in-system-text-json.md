@@ -11,7 +11,7 @@ tags:
   - "json"
 ---
 
-**Short answer:** you can't. `JsonElement` (and the `JsonDocument` behind it) is a read-only view over the original UTF-8 bytes, so it has no `Remove`. On .NET 6 and later, parse into the mutable DOM instead: `var obj = JsonNode.Parse(json)!.AsObject(); obj.Remove("RemoveMe"); string output = obj.ToJsonString();`. That prints `{"Name":"Fred","Age":10}`, on one line, because `ToJsonString()` does not indent by default. If you already hold a `JsonElement`, `JsonObject.Create(element)` gives you the same mutable object. Two things the one-liner does not tell you: `ToJsonString()` re-escapes strings (`Zoë` comes back as `Zo\u00EB`), and a document with a duplicate property name throws `ArgumentException`. Both are fixable, and both are covered below. Everything here was run on .NET 11.0.0 (SDK 11.0.100) and repeated on .NET 10.0.10 with identical output.
+**Short answer:** you can't. `JsonElement` (and the `JsonDocument` behind it) is a read-only view over the original UTF-8 bytes, so it has no `Remove`. On .NET 6 and later, parse into the mutable DOM instead: `var obj = JsonNode.Parse(json)!.AsObject(); obj.Remove("RemoveMe"); string output = obj.ToJsonString();`. That prints `{"Name":"Fred","Age":10}`, on one line, because `ToJsonString()` does not indent by default. If you already hold a `JsonElement`, `JsonObject.Create(element)` gives you the same mutable object. Two things the one-liner does not tell you: `ToJsonString()` re-escapes strings (`Zoë` comes back as `Zo\u00EB`), and a document with a duplicate property name throws `ArgumentException`. Both are fixable, and both are covered below. The removal examples produced identical output on .NET 11.0.0 (SDK 11.0.100) and .NET 10.0.10.
 
 ## Why JsonElement has no Remove
 
@@ -192,7 +192,7 @@ writer     : {"Name":"Zo\u00EB \u003Cb\u003E\u0026\u003C/b\u003E","Path":"C:\\te
 
 What the run shows:
 
-- **Numbers are preserved as written.** `1.10` stays `1.10`, `1E+2` stays `1E+2`, and a 23-digit integer that fits in no .NET numeric type survives untouched. Values parsed into a `JsonNode` stay backed by their original `JsonElement` until you replace them, so nothing is round-tripped through `double`.
+- **Numbers are preserved as written.** Both paths copy the original number tokens without converting them to `double`, so `1.10`, `1E+2`, and all 23 digits of `Big` survive unchanged. `Big` exceeds `Int64.MaxValue`, but on .NET 10.0.10 `JsonSerializer` reads it exactly as either `decimal` or `Int128`.
 - **Strings are re-escaped with the default encoder.** `JavaScriptEncoder.Default` escapes non-ASCII characters and HTML-sensitive characters (`<`, `>`, `&`), so `Zoë` becomes `Zo\u00EB`. An input that already used `\u00e9` comes back as `\u00E9` (upper case), so even "already escaped" text is not byte-identical.
 - **The two options produce the same document.** Parsing both outputs and comparing them with [`JsonElement.DeepEquals`](https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonelement.deepequals) (.NET 9+) returns `true`.
 

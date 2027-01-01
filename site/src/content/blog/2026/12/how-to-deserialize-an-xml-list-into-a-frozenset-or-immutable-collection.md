@@ -11,7 +11,9 @@ tags:
   - "dotnet-11"
 ---
 
-**Short answer:** `XmlSerializer` cannot populate a `FrozenSet<T>` or any of the immutable collections. Put `[XmlIgnore]` on the real property and add a public **array** property next to it, marked `[XmlArray("Foo")]`, whose setter calls `ToFrozenSet()` (or `ToImmutableArray()`, and so on). The surrogate has to be an array: with a `List<T>` or `HashSet<T>` surrogate the setter never sees the items, and you get an empty or null set with no exception. Also watch out for `ImmutableList<T>`: used directly, it serializes correctly and then deserializes to an **empty list, silently**. Everything below was run on .NET 11.0.0 (SDK 11.0.100) and .NET 10.0.10, and the results were the same on both.
+**Short answer:** `XmlSerializer` cannot populate a `FrozenSet<T>` directly. Put `[XmlIgnore]` on the set and expose a public **array** property whose setter calls `ToFrozenSet()`. Use `[XmlArray("Foo")]` for a wrapper and `[XmlElement("Foo")]` for repeated elements. For a space-separated attribute that can be empty, use `[XmlAttribute("Foo")]` on a `string?` property.
+
+With a `List<T>` or `HashSet<T>` surrogate the setter never sees the items. Also watch out for `ImmutableList<T>` used directly. It serializes correctly and then deserializes to an **empty list, silently**.
 
 ## The array surrogate, ready to copy
 
@@ -157,7 +159,7 @@ The `HashSet<int>` proxy from the question, with a getter of `Foo?.ToHashSet() ?
 
 ## Missing, empty, and nil elements
 
-For a settings file, "the element is not there" usually means "use the default", while "the element is empty" means "I want nothing". With the array surrogate those cases stay distinct, because the setter is not called when the element is absent. I tested this with a class whose set was initialized to `[99]`:
+With `[XmlArray("Foo")]`, a missing wrapper skips the setter and keeps the default. An empty wrapper calls the setter with an empty array. Here is what happens when `Foo` starts at `[99]`.
 
 | XML | Setter called with | `Foo` afterwards |
 |---|---|---|
@@ -181,17 +183,69 @@ serializer.UnknownElement += (_, e) =>
 
 ### Flat lists and attributes do not keep the default
 
-If your XML has no wrapper (`<A><Foo>1</Foo><Foo>2</Foo></A>`), use `[XmlElement("Foo")]` on the array. For a space-separated attribute (`<A Foo="1 2 3" />`), use `[XmlAttribute("Foo")]`. Both work with the same surrogate, with one difference: when nothing matches, the serializer *does* call the setter, with an empty array. Both variants turned my `[99]` default into an empty set. A flat list cannot tell "missing" from "empty", so if you want the default to survive, ignore empty input:
+On .NET 10.0.10, when `Foo` is missing, `XmlSerializer` calls the `int[]` setter with `null` for both `[XmlElement("Foo")]` and `[XmlAttribute("Foo")]`. Reusing the first example's `value ?? []` fallback here turns that `null` into an empty array, so even a default of `[99]` becomes an empty set.
+
+**Repeated elements.** In `<A><Foo>1</Foo><Foo>2</Foo></A>`, each `<Foo>` holds one integer. An empty set writes no elements, so it looks the same as an omitted list. A single `<Foo />` is an invalid integer. To keep the default when there are no items, ignore `null` in the setter.
 
 ```csharp
-// .NET 11, C# 14
 [XmlElement("Foo")]
-public int[] FooXml
+public int[]? FooXml
 {
     get => [.. Foo];
-    set { if (value is { Length: > 0 }) Foo = value.ToFrozenSet(); }
+    set { if (value is not null) Foo = value.ToFrozenSet(); }
 }
 ```
+
+**Attributes.** `[XmlAttribute("Foo")]` on an `int[]` reads `Foo="1 2 3"`, but an empty set writes `Foo=""`. Deserializing that empty attribute or a whitespace-only value such as `Foo="   "` throws `InvalidOperationException` with an inner `FormatException`.
+
+Use a scalar `string?` surrogate to round-trip an empty set. A missing attribute skips the setter, so the default survives and writes back as `Foo="99"`. In this example, empty and whitespace-only values clear the set and write back as `Foo=""`.
+
+```csharp
+using System;
+using System.Collections.Frozen;
+using System.IO;
+using System.Linq;
+using System.Xml;
+using System.Xml.Serialization;
+
+var serializer = new XmlSerializer(typeof(A));
+A Read(string xml) => (A)serializer.Deserialize(new StringReader(xml))!;
+
+foreach (var xml in new[]
+{
+    """<A Foo="3 1 3" />""", // [1, 3]
+    "<A />",                 // [99]
+    """<A Foo="" />""",      // []
+    """<A Foo="   " />""",   // []
+})
+{
+    using var writer = new StringWriter();
+    serializer.Serialize(writer, Read(xml));
+    var copy = Read(writer.ToString());
+    Console.WriteLine($"[{string.Join(", ", copy.Foo.Order())}]");
+}
+
+public class A
+{
+    [XmlIgnore]
+    public FrozenSet<int> Foo { get; set; } = [99];
+
+    [XmlAttribute("Foo")]
+    public string? FooXml
+    {
+        get => string.Join(" ", Foo.Order().Select(XmlConvert.ToString));
+        set
+        {
+            if (value is null) return;
+            var tokens = value.Split(
+                [' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+            Foo = tokens.Select(XmlConvert.ToInt32).ToFrozenSet();
+        }
+    }
+}
+```
+
+`Order()` makes the output predictable. `Split` skips runs of XML whitespace, and `XmlConvert.ToInt32` parses every token using XML integer syntax. `Foo="1 bad 3"` still fails with an inner `FormatException`, and an out-of-range integer gives an inner `OverflowException`.
 
 ## The same pattern for other immutable types
 
@@ -255,7 +309,7 @@ A repeated key surfaced as `ArgumentException: An item with the same key has alr
 
 ## Keeping an empty element out of the file
 
-The surrogate writes `<Foo />` for an empty set. If you would rather omit it, add a `ShouldSerialize` method. Note that it takes the *surrogate's* name, not the real property's:
+The `[XmlArray("Foo")]` surrogate writes `<Foo />` for an empty set. If you would rather omit it, add a `ShouldSerialize` method. Note that it takes the *surrogate's* name, not the real property's:
 
 ```csharp
 // .NET 11, C# 14
@@ -276,7 +330,7 @@ Also, do not depend on item order. A `FrozenSet<T>` makes no ordering promise, s
 
 ## How this was tested
 
-One console app held every class in this post plus the ones in the matrix. It was built and run as `net10.0` on runtime 10.0.10 and as `net11.0` on runtime 11.0.0, on macOS arm64, using the default reflection-emit serializer with no pre-generated assembly. After removing assembly version numbers from the exception text, the two outputs differed only in the runtime version line. Native AOT and .NET Framework were not tested.
+The collection matrix was run as `net10.0` on runtime 10.0.10 and as `net11.0` on runtime 11.0.0 (SDK 11.0.100), on macOS arm64, using the default reflection-emit serializer with no pre-generated assembly. After removing assembly version numbers from the exception text, the two outputs differed only in the runtime version line. The flat list and attribute examples were checked on .NET 10.0.10 (SDK 10.0.302). Native AOT and .NET Framework were not tested.
 
 ## Related
 
