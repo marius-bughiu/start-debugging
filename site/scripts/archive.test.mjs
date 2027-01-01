@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
+import { enableArchiveFocus } from "../src/lib/archive-focus.mjs";
 
 const site = fileURLToPath(new URL("../", import.meta.url));
 const root = mkdtempSync(join(tmpdir(), "archive-"));
@@ -68,6 +69,137 @@ before(async () => {
 
 const text = (element) => element.textContent.trim().replace(/\s+/g, " ");
 const href = (link) => link.getAttribute("href");
+
+const archive = origin + "/preview/blog/de/archive/#y-2026-m-05";
+const story = "/preview/blog/de/2026/05/first/";
+
+function visit(t, { state = null, type = "navigate", url = archive, prepare } = {}) {
+  const html = readFileSync(join(builds[1].outDir, "de/archive/index.html"), "utf8");
+  const { window } = new JSDOM(html, { url });
+  t.after(() => window.close());
+  const { document, history } = window;
+  history.replaceState(state, "");
+  window.performance.getEntriesByType = () => [{ type }];
+  const link = document.querySelector(`.archive-link[href="${story}"]`);
+  link.getClientRects = () => [{}]; // JSDOM has no layout.
+  prepare?.(link);
+  enableArchiveFocus(window);
+  function activate(options) {
+    link.focus();
+    // Exercise the click listeners without JSDOM attempting a document navigation.
+    const event = Object.assign(new window.Event("click", { bubbles: true, cancelable: true }),
+      { button: 0, detail: 0, ...options });
+    link.dispatchEvent(event);
+    return event;
+  }
+  function transition(name, persisted = false) {
+    window.dispatchEvent(new window.PageTransitionEvent(name, { persisted }));
+    return structuredClone(history.state);
+  }
+  const settle = () => new Promise(resolve => window.setTimeout(resolve, 0));
+  return { window, document, history, link, activate, transition, settle };
+}
+
+test("a keyboard return follows the same story across reordering and Forward / Back", async t => {
+  const original = { reader: { sort: "recent" }, sdSearch: { untouched: true } };
+  const first = visit(t, { state: original, url: archive.replace("#", "?filter=private#") });
+  assert.equal(first.activate().defaultPrevented, false);
+  assert.deepEqual(first.history.state, original);
+  const state = first.transition("pagehide");
+  assert.deepEqual(state, { ...original, sdArchive: { path: story, wasNull: false } });
+  assert.equal(first.history.length, 1);
+  assert.equal(first.window.localStorage.length + first.window.sessionStorage.length, 0);
+
+  const back = visit(t, {
+    state, type: "back_forward", url: first.window.location.href,
+    prepare(link) {
+      const item = link.closest("li");
+      item.parentElement.prepend(item);
+    },
+  });
+  const focus = t.mock.method(back.link, "focus");
+  assert.deepEqual(back.transition("pageshow"), original);
+  await back.settle();
+  assert.equal(back.document.activeElement, back.link);
+  assert.deepEqual(focus.mock.calls[0].arguments, [{ preventScroll: true }]);
+  assert.equal(back.window.location.href, first.window.location.href);
+  const again = visit(t, { state: back.transition("pagehide"), type: "back_forward" });
+  again.transition("pageshow");
+  await again.settle();
+  assert.equal(again.document.activeElement, again.link);
+  again.document.querySelector(".archive-back").focus();
+  assert.deepEqual(again.transition("pagehide"), original);
+});
+
+test("a cached Back / Forward keeps live focus without rewriting state during Forward", t => {
+  const page = visit(t);
+  page.activate();
+  page.transition("pagehide", true);
+  const focus = t.mock.method(page.link, "focus");
+  assert.equal(page.transition("pageshow", true), null);
+  assert.equal(page.document.activeElement, page.link);
+  assert.equal(page.transition("pagehide", true), null);
+  page.link.blur();
+  page.transition("pageshow", true);
+  assert.equal(page.document.activeElement, page.document.body);
+  assert.equal(focus.mock.callCount(), 0);
+});
+
+test("missing or translated stories, direct visits, reloads and early interaction are left alone", async t => {
+  const first = visit(t);
+  first.activate();
+  const state = first.transition("pagehide");
+  for (const action of ["removed", "translated", "navigate", "reload", "focus", "pointerdown", "keydown", "hashchange"]) {
+    const type = ["navigate", "reload"].includes(action) ? action : "back_forward";
+    const page = visit(t, {
+      state, type,
+      prepare(link) {
+        if (action === "removed") link.remove();
+        if (action === "translated") link.href = story.replace("/de/", "/es/");
+      },
+    });
+    assert.equal(page.transition("pageshow"), null);
+    if (action === "focus") page.document.querySelector("#y-2026-m-05").focus();
+    if (["pointerdown", "keydown", "hashchange"].includes(action)) {
+      page.window.dispatchEvent(new page.window.Event(action));
+    }
+    const initialFocus = page.document.activeElement;
+    await page.settle();
+    assert.equal(page.document.activeElement, initialFocus, action);
+  }
+});
+
+test("only an uncancelled same-tab keyboard activation can mark the departing entry", t => {
+  const page = visit(t);
+  for (const options of [{ detail: 1 }, { button: 1 }, { ctrlKey: true }, { metaKey: true },
+    { shiftKey: true }, { altKey: true }]) {
+    assert.equal(page.activate(options).defaultPrevented, false);
+    assert.equal(page.transition("pagehide"), null);
+  }
+  page.document.addEventListener("click", event => event.preventDefault(), { once: true });
+  page.activate();
+  assert.equal(page.transition("pagehide"), null);
+  for (const [name, value] of [["target", "_blank"], ["download", ""], ["href", story + "?q=private"],
+    ["href", story.replace("/de/", "/es/")], ["href", "https://other.invalid" + story]]) {
+    page.link.setAttribute(name, value);
+    page.activate();
+    assert.equal(page.transition("pagehide"), null);
+    page.link.removeAttribute(name);
+  }
+});
+
+test("unavailable history or incompatible state does not interfere with navigation", t => {
+  const page = visit(t);
+  for (const state of ["opaque", [1], { sdArchive: "unrelated" }]) {
+    page.history.replaceState(state, "");
+    assert.equal(page.activate().defaultPrevented, false);
+    assert.deepEqual(page.transition("pagehide"), state);
+  }
+  page.history.replaceState(null, "");
+  page.history.replaceState = () => { throw new page.window.DOMException("blocked", "SecurityError"); };
+  assert.equal(page.activate().defaultPrevented, false);
+  assert.equal(page.transition("pagehide"), null);
+});
 
 for (const [lang, names] of Object.entries(locales)) {
   for (const { base, outDir } of builds) {
