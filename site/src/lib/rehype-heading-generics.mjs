@@ -1,6 +1,4 @@
-import { rehypeHeadingIds } from "@astrojs/markdown-remark";
 import { html } from "parse5";
-import { unified } from "unified";
 
 // rehype-raw parses List<T> as "List" followed by a <t> element containing
 // the rest of the heading. Recover the exact spelling from its opening tag.
@@ -17,11 +15,9 @@ function typeArgument(node, previous, source) {
 }
 
 export function rehypeHeadingGenerics() {
-  const legacyIds = unified().use(rehypeHeadingIds);
   return (tree, file) => {
     const source = String(file);
     if (!source.includes("<")) return;
-    let assigned = false;
 
     function walk(parent, inHeading = false) {
       if (parent.tagName === "code" || parent.tagName === "pre") return;
@@ -35,12 +31,6 @@ export function rehypeHeadingGenerics() {
         const token = typeArgument(child, parent.children[i - 1], source);
         if (!token) continue;
 
-        // Freeze IDs in document order, including duplicate suffixes. Astro's
-        // normal pass reuses these IDs and collects the corrected labels.
-        if (!assigned) {
-          legacyIds.runSync(tree, file);
-          assigned = true;
-        }
         parent.children.splice(i, 1, { type: "text", value: token }, ...child.children);
       }
     }

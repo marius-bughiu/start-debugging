@@ -6,6 +6,7 @@ import { rehypeInjectAd } from "./src/lib/rehype-inject-ad.mjs";
 import { buildLastmodMap } from "./src/lib/content-paths.mjs";
 import { isTagAliasPath } from "./src/lib/tags.mjs";
 import rehypeRaw from "rehype-raw";
+import { rehypeHeadingTargets } from "./src/lib/rehype-heading-targets.mjs";
 import { rehypeHeadingGenerics } from "./src/lib/rehype-heading-generics.mjs";
 import { rehypeArticleImages } from "./src/lib/rehype-article-images.mjs";
 import { installAstroContentStoreWorkaround } from "./src/lib/astro-content-store.mjs";
@@ -75,7 +76,7 @@ export default defineConfig({
       defaultColor: false,
       transformers: [shikiInheritedColors],
     },
-    rehypePlugins: [rehypeRaw, rehypeHeadingGenerics, rehypeArticleImages, rehypeInjectAd],
+    rehypePlugins: [rehypeRaw, rehypeHeadingTargets, rehypeHeadingGenerics, rehypeArticleImages, rehypeInjectAd],
   },
   ...(process.env.VITE_CACHE_DIR
     ? { vite: { cacheDir: process.env.VITE_CACHE_DIR } }
