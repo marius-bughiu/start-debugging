@@ -89,7 +89,7 @@ const siteOrigin = Astro.site?.origin ?? "https://startdebugging.net";
 const translationsMap = await getTranslations(post);
 const translations: Partial<Record<Locale, string>> = {};
 for (const [l, p] of translationsMap) {
-  translations[l] = siteOrigin + urlPathForPost(p);
+  translations[l] = siteOrigin + baseUrl + urlPathForPost(p).slice(1);
 }
 
 const langPrefix = `${baseUrl}${lang}/`;

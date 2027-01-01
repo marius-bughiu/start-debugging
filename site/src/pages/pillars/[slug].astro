@@ -34,7 +34,7 @@ const siteOrigin = Astro.site?.origin ?? "https://startdebugging.net";
 const translationsMap = await getPillarTranslations(pillar);
 const translations: Partial<Record<Locale, string>> = {};
 for (const [l, p] of translationsMap) {
-  translations[l] = siteOrigin + urlPathForPillar(p);
+  translations[l] = siteOrigin + baseUrl + urlPathForPillar(p).slice(1);
 }
 
 // Group posts by YYYY/MM for a scannable table of contents.
