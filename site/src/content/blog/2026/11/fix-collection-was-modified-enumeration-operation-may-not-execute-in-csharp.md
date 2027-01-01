@@ -205,7 +205,9 @@ Alternatives that avoid the lock:
 
 **Event handlers and callbacks.** The loop body calls a method that raises an event, and a subscriber modifies the collection. Classic in WinForms and WPF (a `CheckedChanged` handler that edits the list being looped over) and in domain code where `order.Cancel()` removes itself from `customer.Orders`. The stack trace still shows only `MoveNext`, so put breakpoints on every call that mutates the collection (or wrap it in a class whose mutators log a stack trace) to find the code that actually changed it.
 
-**`ObservableCollection<T>` has a second, different error.** Modifying it inside a `foreach` gives the same "Collection was modified" message. Modifying it inside its own `CollectionChanged` handler gives `InvalidOperationException: Cannot change ObservableCollection during a CollectionChanged event`, which is a reentrancy guard, not an enumerator check.
+**`ObservableCollection<T>` has a second, different error.** Removing an item during `foreach` invalidates the enumerator. The next `MoveNext()` throws "Collection was modified" even with no subscribers.
+
+The reentrancy guard applies during a `CollectionChanged` notification. With one subscriber, the handler can add a second item without throwing. If it only adds when `Count == 1`, it runs twice, once for each addition. With two or more subscribers, the nested `Add` throws `InvalidOperationException: Cannot change ObservableCollection during a CollectionChanged event`. Defer the second change until the notification finishes.
 
 **`CollectionsMarshal.AsSpan` silently skips the check.** A `foreach` over `CollectionsMarshal.AsSpan(list)` walks the backing array directly. Calling `list.Add(4)` and `list[1] = 99` inside that loop threw nothing; the loop saw 3 items and the list ended as `[1, 99, 3, 4]`. If the `Add` had triggered a resize, the span would be reading the old, abandoned array. The span docs warn that items should not be added or removed while the span is in use; nothing enforces it. See [List vs Span vs ReadOnlySpan](/2026/05/list-vs-span-vs-readonlyspan-in-csharp/) for when that trade-off is worth it.
 

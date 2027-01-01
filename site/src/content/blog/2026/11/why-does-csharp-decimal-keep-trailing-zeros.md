@@ -198,15 +198,21 @@ Console.WriteLine(m / 1.0000000000000000000000000000m);
 
 Starting with .NET 11 Preview 7, `double` and `float` to `decimal` conversions [round the exact binary value once](https://learn.microsoft.com/en-us/dotnet/core/compatibility/core-libraries/11/decimal-biginteger-floating-point-conversions) instead of keeping only 15 (or 7) significant digits. The `double` nearest to 1.1 really is `1.100000000000000088817841970012523...`, so the new result is the correct one, and `G29` and `Normalize` can only remove the two zeros at the end. With an input of `19.99` the .NET 11 result is `19.989999999999998436805981328` (scale 27), which has no trailing zeros at all. There is no compatibility switch.
 
-The documented way to get the old result is to go through the double's short string form, which is the value a human typed:
+To get the old results for `1.1` and `19.99`, format the `double` with `"G15"` and parse with `NumberStyles.Float`. The style matters because `0.000075` formats as `"7.5E-05"`. The default `decimal.Parse` style rejects the exponent with a `FormatException`.
 
 ```csharp
-// .NET 11
-decimal legacy = decimal.Parse(price.ToString("G15", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-// 1.1 (scale 1) for 1.1, 19.99 (scale 2) for 19.99, on .NET 10 and .NET 11
+using System.Globalization;
+
+static decimal ParseG15(double price) =>
+    decimal.Parse(price.ToString("G15", CultureInfo.InvariantCulture),
+                  NumberStyles.Float, CultureInfo.InvariantCulture);
+
+ParseG15(1.1);      // 1.1      (scale 1)
+ParseG15(19.99);    // 19.99    (scale 2)
+ParseG15(0.000075); // 0.000075 (scale 6)
 ```
 
-`"R"` (shortest round-trippable) gave the same results for these inputs. The better fix is to stop crossing from `double` at all: parse money from strings straight into `decimal`, and use `m` literals.
+`"R"` (shortest round-trippable) gave the same results for `1.1` and `19.99`. `"G15"` rounds the stored `double` to at most 15 significant digits, so it can lose precision. Neither format can reliably recover the original input. The range of `decimal` still limits parsing. `"1E+29"` throws `OverflowException` and `"1E-29"` rounds to zero. For money, parse the original text directly into `decimal` or use `m` literals.
 
 A second trap while testing this: a conversion written as a constant, like `(decimal)1.1d` or `(decimal)(0.1 + 0.2)`, is folded by the compiler. Per the breaking change note, a compiler from the .NET 11 Preview 7 SDK or later embeds the new result "regardless of the project's target framework". In this run, a `net10.0` build made with the RC3 SDK printed `1.1000000000000000888178419700` for `(decimal)1.1d` on the .NET 10.0.14 runtime, while the same expression built with SDK 10.0.302 printed `1.1`. So upgrading only the SDK can change decimal constants in a `net10.0` app, which is a behavioral break of the kind described in [source-breaking vs binary-breaking changes](/2026/10/what-is-the-difference-between-a-source-breaking-and-a-binary-breaking-change-in-a-dotnet-library/). If you need to see exactly what a `double` holds before converting it, the [hex float format added in .NET 11](/2026/06/dotnet-11-floating-point-hex-format-numberstyles-hexfloat/) shows the bits.
 
@@ -216,7 +222,7 @@ A second trap while testing this: a conversion written as a constant, like `(dec
 - **Make the value itself `1.1`** (for JSON, hashing text, cache keys): `value / 1.0000000000000000000000000000m`.
 - **Always exactly N decimals**: `decimal.Round(value, n) + new decimal(0, 0, 0, false, (byte)n)`, or format with `"F2"` / `"N2"` if it is display only.
 - **Compare amounts**: compare the `decimal` values, never their strings. `1.1m == 1.10m` is already `true`.
-- **On .NET 11, long tails after a `double` conversion** are not trailing zeros. Avoid `double`, or round-trip through `ToString("G15")`.
+- **On .NET 11, long tails after a `double` conversion** are not trailing zeros. Avoid `double`, or use `"G15"` and `NumberStyles.Float` with invariant culture if 15 significant digits suffice.
 
 ## Reproducing these results
 

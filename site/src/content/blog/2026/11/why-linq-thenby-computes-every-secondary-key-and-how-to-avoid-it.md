@@ -165,29 +165,52 @@ What it costs: one wrapper allocation per element (40 bytes on 64-bit for a refe
 
 If you sort the whole sequence anyway, there is a simpler way to know which elements tie: count the primary keys before sorting. A `Dictionary<TKey, int>` pass is cheap compared to the sort, and the secondary key selector can return `default` for every element whose primary key is unique, because those elements never reach the tiebreaker.
 
+The dictionary must count two keys together exactly when `OrderBy` considers them tied. The defaults agree for `int` keys like `Age`. For strings, `OrderBy` uses the current culture, while a dictionary defaults to ordinal equality. In `en-US`, `"Caf\u00E9"` and `"Cafe\u0301"` sort as equal but get separate counts, so both would skip the tiebreaker. The helper defaults to `StringComparer.CurrentCulture` for both operations on strings.
+
 ```csharp
 // .NET 10 / .NET 11, C# 14
 using System.Runtime.InteropServices;
 
-public static IEnumerable<TSource> OrderByThenByOnTies<TSource, TKey1, TKey2>(
-    this IEnumerable<TSource> source,
-    Func<TSource, TKey1> primary,
-    Func<TSource, TKey2> secondary,
-    IComparer<TKey2>? secondaryComparer = null)
-    where TKey1 : notnull
+public static class TieOrderingExtensions
 {
-    // Compute each primary key once and keep it next to its element.
-    var keyed = source.Select(x => (Item: x, Key: primary(x))).ToArray();
+    public static IEnumerable<TSource> OrderByThenByOnTies<TSource, TKey1, TKey2>(
+        this IEnumerable<TSource> source,
+        Func<TSource, TKey1> primary,
+        Func<TSource, TKey2> secondary,
+        IComparer<TKey2>? secondaryComparer = null,
+        IComparer<TKey1>? primaryComparer = null,
+        IEqualityComparer<TKey1>? primaryEqualityComparer = null)
+        where TKey1 : notnull
+    {
+        // The dictionary must treat two keys as equal exactly when Compare returns 0.
+        if (typeof(TKey1) == typeof(string))
+            primaryComparer ??= (IComparer<TKey1>)StringComparer.CurrentCulture;
+        primaryEqualityComparer ??= primaryComparer as IEqualityComparer<TKey1>;
 
-    var counts = new Dictionary<TKey1, int>();
-    foreach (var (_, key) in keyed)
-        CollectionsMarshal.GetValueRefOrAddDefault(counts, key, out _)++;
+        // Compute each primary key once and keep it next to its element.
+        var keyed = source.Select(x => (Item: x, Key: primary(x))).ToArray();
 
-    return keyed
-        .OrderBy(p => p.Key)
-        .ThenBy(p => counts[p.Key] > 1 ? secondary(p.Item) : default!, secondaryComparer)
-        .Select(p => p.Item);
+        var counts = new Dictionary<TKey1, int>(primaryEqualityComparer);
+        foreach (var (_, key) in keyed)
+            CollectionsMarshal.GetValueRefOrAddDefault(counts, key, out _)++;
+
+        return keyed
+            .OrderBy(p => p.Key, primaryComparer)
+            .ThenBy(p => counts[p.Key] > 1 ? secondary(p.Item) : default!, secondaryComparer)
+            .Select(p => p.Item);
+    }
 }
+```
+
+With the extension in its own file, try this in `Program.cs`. The same `StringComparer` sets the culture for both sorting and counting.
+
+```csharp
+var rows = new[] { (Name: "Caf\u00E9", Rank: 9), (Name: "Cafe\u0301", Rank: 3) };
+var names = StringComparer.Create(
+    System.Globalization.CultureInfo.GetCultureInfo("en-US"), ignoreCase: false);
+var sorted = rows.OrderByThenByOnTies(x => x.Name, x => x.Rank,
+    primaryComparer: names, primaryEqualityComparer: names);
+Console.WriteLine(string.Join(", ", sorted.Select(x => x.Rank))); // 3, 9
 ```
 
 It computes the secondary key exactly once for every tied element and never for the others (1,000 calls in the 9,500-distinct case), allocates no per-element wrapper objects, and keeps the sort itself on the runtime's precomputed-key path. The benchmark below shows it is still slower than `ThenByLazy`, so treat it as the option for when you want a predictable call count rather than the fastest one. The counting loop is the same thing [`CountBy`](/2026/01/optimizing-frequency-counting-with-linq-countby/) does; `GetValueRefOrAddDefault` just avoids a second lookup per element.
@@ -195,7 +218,7 @@ It computes the secondary key exactly once for every tied element and never for 
 The limitations are real, so pick it deliberately:
 
 - It returns `IEnumerable<TSource>`, not `IOrderedEnumerable<TSource>`, so you cannot add another `ThenBy` after it. A third level means another variant or `ThenByLazy`.
-- The primary key comparer must agree with the dictionary's equality. If you sort with `StringComparer.OrdinalIgnoreCase`, build the dictionary with the same comparer, or two keys that sort as equal will be counted as different and their secondary keys will both be `default`, which silently breaks the order.
+- If your `primaryComparer` also implements `IEqualityComparer<TKey1>`, the helper reuses it for counting. Otherwise, supply a matching `primaryEqualityComparer` if the default equality disagrees with the sort.
 - `TKey1` must be non-null because `Dictionary` rejects null keys. Map nulls to a sentinel if your primary key is nullable.
 - It always computes keys for every tied element, even ones that a partial sort (`Take`, `First`) would never compare. That rarely matters, but `ThenByLazy` is strictly lazier.
 
