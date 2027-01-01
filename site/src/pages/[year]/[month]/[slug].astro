@@ -1,5 +1,6 @@
 ---
 import ArticleBack from "../../../components/ArticleBack.astro";
+import ArticleCopyCode from "../../../components/ArticleCopyCode.astro";
 import ArticleCopyLink from "../../../components/ArticleCopyLink.astro";
 import ArticleSubscribe from "../../../components/ArticleSubscribe.astro";
 import BaseLayout from "../../../layouts/BaseLayout.astro";
@@ -109,6 +110,7 @@ const related = await getRelatedPosts(post, 4);
       <TableOfContents headings={headings} lang={lang} collapsed />
 
       <Content />
+      <ArticleCopyCode lang={lang} />
 
       <AdSlot variant="top" />
 
