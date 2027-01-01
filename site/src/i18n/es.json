@@ -46,6 +46,7 @@
   "post.updated": "Actualizado",
   "post.share": "Compartir:",
   "post.copyLink": "Copiar enlace",
+  "post.copyCode": "Copiar código",
   "post.copied": "¡Copiado!",
   "post.copyFailed": "Error al copiar",
   "post.editOnGitHub": "Editar en GitHub",

@@ -1,0 +1,17 @@
+---
+import { t } from "../i18n";
+import type { Locale } from "../lib/blog";
+import copyCodeUrl from "../lib/copy-code.js?url&no-inline";
+
+interface Props { lang: Locale }
+const { lang } = Astro.props;
+---
+
+<script
+  is:inline
+  type="module"
+  src={copyCodeUrl}
+  data-copy-code={t("post.copyCode", lang)}
+  data-copied={t("post.copied", lang)}
+  data-copy-failed={t("post.copyFailed", lang)}
+></script>

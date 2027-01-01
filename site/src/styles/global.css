@@ -317,6 +317,45 @@ footer {
   background: transparent;
 }
 
+/* Keep the action outside the horizontal scroll area. */
+.code-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(54%);
+  align-items: center;
+  column-gap: 10px;
+  text-align: end;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Reserve space for either translation, including when feedback wraps. */
+.code-copy::before, .code-copy::after, .code-copy [role="status"] {
+  grid-area: 1 / 1;
+}
+.code-copy::before { content: attr(data-copied); visibility: hidden; }
+.code-copy::after { content: attr(data-copy-failed); visibility: hidden; }
+
+.code-copy button {
+  min-height: 36px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.code-copy button:is(:hover, :focus-visible) { background: var(--hover); }
+@media (pointer: coarse) {
+  .code-copy button { min-height: 44px; }
+}
+@media screen {
+  .prose .code-copy + pre { margin-block: 6px 0; }
+}
+@media print {
+  .code-copy { display: none; }
+}
+
 /* Mobile: prevent long tokens from forcing horizontal overflow */
 .prose {
   overflow-wrap: anywhere;

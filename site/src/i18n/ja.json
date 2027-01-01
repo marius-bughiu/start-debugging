@@ -46,6 +46,7 @@
   "post.updated": "更新日",
   "post.share": "シェア:",
   "post.copyLink": "リンクをコピー",
+  "post.copyCode": "コードをコピー",
   "post.copied": "コピーしました",
   "post.copyFailed": "コピーに失敗しました",
   "post.editOnGitHub": "GitHub で編集",
